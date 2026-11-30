@@ -10,7 +10,9 @@
   };
   const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
   const workIds = () => [...new Set(read(WORK_KEY, []))];
-  const savedInspo = () => read(INSPO_KEY, []);
+  const savedInspo = () => read(INSPO_KEY, []).map(item => (
+    (typeof allInspoItems !== 'undefined' && allInspoItems.find(look => look.id === item.id)) || item
+  ));
   const getSets = () => Array.isArray(window.__allSetsRef) ? window.__allSetsRef : [];
   const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const tokens = value => normalize(value).split(/\s+/).filter(t => t.length > 2 && !['nails','nail','with','plus','and','the','gel','art'].includes(t));
@@ -142,11 +144,11 @@
   function workCard(set, saved = false) {
     const deposit = Math.ceil(Number(set.price || 0) * .3);
     return `<article class="taste-card" data-reveal data-set-id="${set.id}">
-      <figure><a href="work.html?set=${encodeURIComponent(set.id)}"><img src="${set.imageUrl}" alt="${set.title}" loading="lazy"></a></figure>
+      <figure><a href="work.html?set=${encodeURIComponent(set.id)}"><img src="${escapeSetHtml(set.imageUrl)}" alt="${escapeSetHtml(set.title)}" loading="lazy"></a></figure>
       <div class="taste-copy">
-        <small>${set.category || 'Aura work'} · ${money(set.price)}</small>
-        <h3>${set.title}</h3>
-        <p>${set.style || set.description || ''}</p>
+        <small>${escapeSetHtml(set.category || 'Aura work')} · ${money(set.price)}</small>
+        <h3>${escapeSetHtml(set.title)}</h3>
+        <p>${escapeSetHtml(set.style || set.description)}</p>
         <div class="card-actions">
           <button class="quiet-action ${saved ? 'is-saved' : ''}" type="button" data-save-set="${set.id}">${saved ? 'Saved' : 'Save'}</button>
           <button class="quiet-action" type="button" data-share-set="${set.id}">Share</button>
@@ -157,14 +159,14 @@
   }
 
   function inspoCard(item, saved = false) {
-    return `<article class="personal-inspo-card" data-inspo-id="${item.id}">
-      <figure><img src="${item.img}" alt="${item.style}" loading="lazy"></figure>
+    return `<article class="personal-inspo-card" data-inspo-id="${escapeSetHtml(item.id)}">
+      <figure><img src="${escapeSetHtml(item.img)}" alt="${escapeSetHtml(item.style)}" loading="lazy"></figure>
       <div class="personal-inspo-copy">
-        <small>${item.category || 'Inspo'}</small>
-        <h3>${item.style}</h3>
+        <small>${escapeSetHtml(item.category || 'Inspo')}</small>
+        <h3>${escapeSetHtml(item.style)}</h3>
         <div class="card-actions">
-          <button class="quiet-action ${saved ? 'is-saved' : ''}" type="button" data-save-inspo="${item.id}">${saved ? 'Saved' : 'Save'}</button>
-          <button class="quiet-action" type="button" data-share-inspo="${item.id}">Share</button>
+          <button class="quiet-action ${saved ? 'is-saved' : ''}" type="button" data-save-inspo="${escapeSetHtml(item.id)}">${saved ? 'Saved' : 'Save'}</button>
+          <button class="quiet-action" type="button" data-share-inspo="${escapeSetHtml(item.id)}">Share</button>
           <a class="quiet-action" href="inspo.html?look=${encodeURIComponent(item.id)}">Open</a>
         </div>
       </div>
@@ -176,15 +178,15 @@
       const img = card.querySelector('img');
       const category = card.querySelector('.inspo-category')?.textContent?.trim() || 'Inspo';
       const style = card.querySelector('.inspo-style')?.textContent?.trim() || `Inspo ${index + 1}`;
-      return { id: `inspo_${index + 1}`, img: img?.getAttribute('src') || '', category, style, card };
+      return { id: card.dataset.inspoId || `inspo_${index + 1}`, img: img?.getAttribute('src') || '', category, style, card };
     });
   }
 
   function rankInspo(items, limit = 4) {
     const profile = setProfile();
     if (!profile.size) {
-      const preferred = [2, 8, 5, 4, 0, 6, 9, 1, 7, 3];
-      return preferred.map(i => items[i]).filter(Boolean).slice(0, limit);
+      const preferred = [3, 9, 6, 5, 1, 7, 10, 2, 8, 4];
+      return preferred.map(id => items.find(item => item.id === `inspo_${id}`)).filter(Boolean).slice(0, limit);
     }
     return items.map(item => ({ item, score: scoreWords([item.category, item.style], profile) }))
       .sort((a, b) => b.score - a.score)
@@ -192,9 +194,10 @@
   }
 
   function toggleInspo(item) {
-    let items = savedInspo();
+    let items = read(INSPO_KEY, []);
     const exists = items.some(x => x.id === item.id);
-    items = exists ? items.filter(x => x.id !== item.id) : [...items, { id: item.id, img: item.img, category: item.category, style: item.style }];
+    const img = item.img?.startsWith('data:') ? '' : item.img;
+    items = exists ? items.filter(x => x.id !== item.id) : [...items, { id: item.id, img, category: item.category, style: item.style }];
     write(INSPO_KEY, items);
     updateSavedCount();
     toast(exists ? 'Removed from saved.' : 'Saved. We’ll keep more like this close.');
@@ -439,8 +442,7 @@
   }
 
   const mutation = new MutationObserver(() => {
-    if (document.body.classList.contains('aura-work-page')) enhanceWork();
-    if (document.body.classList.contains('aura-inspo-page')) enhanceInspo();
+    enhanceWork();
   });
 
   function init() {
@@ -456,12 +458,20 @@
       };
       tryRender();
     }
-    mutation.observe(document.body, { childList: true, subtree: true });
+    if (document.body.classList.contains('aura-work-page')) {
+      mutation.observe(document.body, { childList: true, subtree: true });
+    }
     window.addEventListener('aura:taste-changed', () => {
       updateSavedCount();
       if (document.body.classList.contains('aura-inspo-page')) enhanceInspo();
       if (document.body.classList.contains('aura-favorites-page')) renderFavorites();
     });
+    if (document.body.classList.contains('aura-favorites-page')) {
+      window.addEventListener('aura:media-updated', renderFavorites);
+    }
+    if (document.body.classList.contains('aura-inspo-page')) {
+      window.addEventListener('aura:media-updated', enhanceInspo);
+    }
     scheduleNudge();
   }
 

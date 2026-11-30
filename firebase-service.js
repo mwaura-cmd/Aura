@@ -1,24 +1,46 @@
 /**
  * Aura Nails Hub - Firebase Service Module
- * Handles Firebase App, Firestore, and Firebase Storage integration
- * with automated LocalStorage / IndexedDB fallback engine.
+ * Uses Firestore for shared media and reads older browser-local sets.
  */
 
-// Default Firebase Configuration template
-const DEFAULT_FIREBASE_CONFIG = {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    storageBucket: "",
-    messagingSenderId: "",
-    appId: ""
-};
+const STUDIO_ADMIN_EMAIL = 'auranailshubembu@gmail.com';
+const PORTFOLIO_PHOTO_LIMIT = 900000;
+
+async function preparePortfolioPhoto(file) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file?.type) || !file.size) {
+        throw new Error('Choose a JPG, PNG or WebP photo.');
+    }
+    if (file.size > 20 * 1024 * 1024) {
+        throw new Error('Choose a photo under 20 MB.');
+    }
+
+    const image = await createImageBitmap(file).catch(() => {
+        throw new Error('This photo could not be opened. Try a different file.');
+    });
+    const canvas = document.createElement('canvas');
+    try {
+        const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.85, 0.7, 0.55, 0.4]) {
+            const photo = canvas.toDataURL('image/jpeg', quality);
+            if (photo.startsWith('data:image/jpeg;base64,') && photo.length <= PORTFOLIO_PHOTO_LIMIT) return photo;
+        }
+        throw new Error('This photo is too large to publish. Choose a smaller photo.');
+    } finally {
+        image.close();
+    }
+}
 
 class FirebaseManager {
     constructor() {
         this.app = null;
         this.db = null;
-        this.storage = null;
+        this.auth = null;
         this.isInitialized = false;
         this.isOnline = navigator.onLine;
         this.listeners = [];
@@ -29,17 +51,24 @@ class FirebaseManager {
         window.addEventListener('offline', () => { this.isOnline = false; });
     }
 
-    // Load stored config or default
     getConfig() {
         try {
-            const saved = localStorage.getItem(this.configKey);
-            if (saved) {
-                return JSON.parse(saved);
+            const saved = JSON.parse(localStorage.getItem(this.configKey));
+            if (saved?.apiKey && saved?.projectId) {
+                return { ...saved, authDomain: saved.authDomain || `${saved.projectId}.firebaseapp.com` };
             }
         } catch (e) {
             console.warn("Could not load Firebase config from LocalStorage", e);
         }
-        return DEFAULT_FIREBASE_CONFIG;
+        const env = window.AURA_ENV || {};
+        return {
+            apiKey: env.FIREBASE_API_KEY,
+            authDomain: env.FIREBASE_AUTH_DOMAIN || (env.FIREBASE_PROJECT_ID && `${env.FIREBASE_PROJECT_ID}.firebaseapp.com`),
+            projectId: env.FIREBASE_PROJECT_ID,
+            storageBucket: env.FIREBASE_STORAGE_BUCKET,
+            messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID,
+            appId: env.FIREBASE_APP_ID
+        };
     }
 
     saveConfig(config) {
@@ -52,7 +81,13 @@ class FirebaseManager {
         }
     }
 
-    async initialize() {
+    initialize() {
+        return this.initialization ??= this.connect();
+    }
+
+    async connect() {
+        if (!window.firebaseApp) return { success: true, mode: 'local' };
+        await window.envLoader?.ready;
         const config = this.getConfig();
         
         // If config has valid projectId and apiKey, attempt to initialize Firebase
@@ -60,13 +95,8 @@ class FirebaseManager {
             try {
                 const { initializeApp } = window.firebaseApp;
                 const { getFirestore } = window.firebaseFirestore;
-                const { getStorage } = window.firebaseStorage || {};
-
                 this.app = initializeApp(config, 'auranailshub-app');
                 this.db = getFirestore(this.app);
-                if (getStorage) {
-                    this.storage = getStorage(this.app);
-                }
                 this.isInitialized = true;
                 console.log("⚡ Firebase connected successfully to project:", config.projectId);
                 return { success: true, mode: 'firebase' };
@@ -82,6 +112,33 @@ class FirebaseManager {
         }
     }
 
+    getAdminAuth() {
+        if (!this.app || !window.firebaseAuth) {
+            throw new Error('Studio sign-in is unavailable. Try reloading the page.');
+        }
+        return this.auth ??= window.firebaseAuth.getAuth(this.app);
+    }
+
+    async isStudioAdmin(user = this.auth?.currentUser) {
+        if (!user) return false;
+        const { claims, signInProvider } = await user.getIdTokenResult();
+        return signInProvider === 'google.com'
+            && claims.email === STUDIO_ADMIN_EMAIL
+            && claims.email_verified === true;
+    }
+
+    async signInAsStudioAdmin() {
+        const auth = this.getAdminAuth();
+        const { GoogleAuthProvider, signInWithPopup, signOut } = window.firebaseAuth;
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account', login_hint: STUDIO_ADMIN_EMAIL });
+        const { user } = await signInWithPopup(auth, provider);
+        if (!(await this.isStudioAdmin(user))) {
+            await signOut(auth);
+            throw new Error('Use the studio Google account to publish media.');
+        }
+    }
+
     // Get all nail sets (combines local sets or Firestore)
     async getSets() {
         if (this.isInitialized && this.db && window.firebaseFirestore) {
@@ -93,7 +150,7 @@ class FirebaseManager {
                 
                 const firebaseSets = [];
                 snapshot.forEach(doc => {
-                    firebaseSets.push({ id: doc.id, ...doc.data() });
+                    firebaseSets.push({ ...doc.data(), id: doc.id });
                 });
                 
                 if (firebaseSets.length > 0) {
@@ -118,9 +175,7 @@ class FirebaseManager {
                 
                 const unsubscribe = onSnapshot(q, (snapshot) => {
                     const sets = [];
-                    snapshot.forEach(doc => {
-                        sets.push({ id: doc.id, ...doc.data() });
-                    });
+                    snapshot.forEach(doc => sets.push({ ...doc.data(), id: doc.id }));
                     onUpdateCallback(sets);
                 }, (error) => {
                     console.warn("Firestore snapshot listener error:", error);
@@ -139,36 +194,38 @@ class FirebaseManager {
         return () => {};
     }
 
-    // Upload a new set (handles image data + metadata)
     async uploadSet(setData) {
-        const newId = 'set_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        if (!this.isInitialized || !this.isOnline) {
+            throw new Error('Connect to Firebase before publishing media.');
+        }
+        const auth = this.getAdminAuth();
+        if (!(await this.isStudioAdmin(auth.currentUser))) {
+            throw new Error('Sign in with the studio Google account to publish media.');
+        }
+        if (!['work', 'inspo'].includes(setData.destination)) {
+            throw new Error('Choose Work or Inspo.');
+        }
+        if (!setData.imageUrl?.startsWith('data:image/jpeg;base64,') || setData.imageUrl.length > PORTFOLIO_PHOTO_LIMIT) {
+            throw new Error('Choose a photo to publish.');
+        }
+        const { collection, doc, setDoc } = window.firebaseFirestore;
+        const ref = doc(collection(this.db, 'nail_sets'));
         const item = {
-            id: newId,
+            id: ref.id,
+            destination: setData.destination,
             title: setData.title || 'Custom Luxury Look',
             category: setData.category || 'Gel Polish',
             style: setData.style || 'Custom Artistry',
             description: setData.description || '',
-            price: Number(setData.price) || 800,
+            price: setData.destination === 'work' ? Number(setData.price) || 800 : 0,
             imageUrl: setData.imageUrl,
-            tags: Array.isArray(setData.tags) ? setData.tags : (setData.tags ? setData.tags.split(',').map(t => t.trim()) : []),
+            tags: (setData.tags || '').split(',').map(tag => tag.trim()).filter(Boolean),
             isCustomUpload: true,
             createdAt: new Date().toISOString(),
             likes: 0
         };
 
-        // If Firebase is initialized, push to Firestore
-        if (this.isInitialized && this.db && window.firebaseFirestore) {
-            try {
-                const { collection, doc, setDoc } = window.firebaseFirestore;
-                await setDoc(doc(this.db, 'nail_sets', newId), item);
-                console.log("Set saved to Firebase Firestore:", newId);
-            } catch (err) {
-                console.warn("Firestore save failed, saving locally:", err);
-            }
-        }
-
-        // Always save to LocalStorage cache as well for offline resilience
-        this.saveLocalSet(item);
+        await setDoc(ref, item);
         return item;
     }
 
@@ -194,12 +251,6 @@ class FirebaseManager {
             console.error("Failed to read local sets:", e);
             return [];
         }
-    }
-
-    saveLocalSet(set) {
-        const current = this.getLocalSets();
-        const updated = [set, ...current.filter(s => s.id !== set.id)];
-        localStorage.setItem(this.storageKey, JSON.stringify(updated));
     }
 
     deleteLocalSet(id) {
