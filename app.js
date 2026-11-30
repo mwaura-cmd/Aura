@@ -191,6 +191,7 @@ const INSPO_ITEMS = [
 
 // App State
 let allSets = [];
+let persistedSetIds = new Set();
 let allInspoItems = INSPO_ITEMS;
 let currentCategory = 'all';
 let currentSearchQuery = '';
@@ -234,12 +235,14 @@ function loadAllSets(remoteSets = []) {
   if (typeof set?.id !== 'string' || !/^[\w-]+$/.test(set.id)) continue;
   if (typeof set.title !== 'string' || typeof set.category !== 'string' || typeof set.imageUrl !== 'string') continue;
   const tags = Array.isArray(set.tags) ? set.tags.filter(tag => typeof tag === 'string') : [];
-  uploaded.set(set.id, { ...set, tags, style: String(set.style || ''), price: Number(set.price) || 0 });
+  const price = Number(set.price);
+  uploaded.set(set.id, { ...set, tags, style: String(set.style || ''), price: Number.isFinite(price) && price > 0 ? price : null });
  }
  const newest = [...uploaded.values()].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
  const work = newest.filter(set => set.destination !== 'inspo');
  const inspo = newest.filter(set => set.destination === 'inspo');
  allSets = [...work, ...DEFAULT_SETS.filter(set => !work.some(upload => upload.id === set.id))];
+ persistedSetIds = new Set(remoteSets.map(set => set.id));
  allInspoItems = [
   ...inspo.map(set => ({ id: set.id, img: set.imageUrl, category: set.category, style: set.title })),
   ...INSPO_ITEMS.filter(item => !inspo.some(upload => upload.id === item.id))
@@ -255,6 +258,7 @@ function loadAllSets(remoteSets = []) {
 function renderGallery() {
  const galleryContainer = document.getElementById('gallery-grid');
  if (!galleryContainer) return;
+ const workPage = document.body.classList.contains('aura-work-page');
 
  const filtered = allSets.filter(set => {
  const matchesCategory = currentCategory === 'all' || 
@@ -281,13 +285,17 @@ function renderGallery() {
  }
 
  galleryContainer.innerHTML = filtered.map(set => {
- const depositAmount = Math.ceil(set.price * 0.3);
+ const depositAmount = set.price ? Math.ceil(set.price * 0.3) : null;
+ const videoUrl = workPage && typeof set.videoUrl === 'string'
+  && /^(?:https:\/\/|media\/[a-z0-9_-]+\.(?:mp4|webm)$)/i.test(set.videoUrl) ? set.videoUrl : '';
+ const mediaLabel = workPage && Array.isArray(set.media) && set.media.length > 1 ? 'View set' : videoUrl ? 'Play video' : '';
  return `
- <div class="gallery-card tilt-card" data-id="${set.id}">
- <div class="card-image-wrap" onclick="openLightbox('${set.id}')">
+ <div class="gallery-card tilt-card" data-id="${set.id}" ${workPage && mediaLabel ? 'data-work-media' : ''}>
+ <div class="card-image-wrap" data-video-url="${escapeSetHtml(videoUrl)}" onclick="openLightbox('${set.id}')">
  <img src="${escapeSetHtml(set.imageUrl)}" alt="${escapeSetHtml(set.title)}" loading="lazy">
+ ${mediaLabel ? `<button class="card-video-button" type="button">${mediaLabel}</button>` : ''}
  <span class="card-badge-category">${escapeSetHtml(set.category)}</span>
- <span class="card-badge-price">Ksh ${set.price.toLocaleString()}</span>
+ ${set.isEditorial ? '' : `<span class="card-badge-price">${workPriceLabel(set)}</span>`}
  <div class="card-quick-actions">
  <button class="action-circle-btn" onclick="event.stopPropagation(); toggleLike('${set.id}')" title="Like">
  <i class="fa-heart ${isLiked(set.id) ? 'fa-solid' : 'fa-regular'}" style="${isLiked(set.id) ? 'color: #ff4d6d' : ''}"></i>
@@ -304,15 +312,16 @@ function renderGallery() {
  <h3 class="card-title">${escapeSetHtml(set.title)}</h3>
  <p class="card-style-sub">${escapeSetHtml(set.style)}</p>
  <div style="font-size: 0.78rem; color: var(--gold-light); font-weight: 600; margin-top: 2px;">
- 30% Deposit: Ksh ${depositAmount.toLocaleString()}
+ ${depositAmount ? `30% Deposit: Ksh ${depositAmount.toLocaleString()}` : ''}
  </div>
  <div class="card-tags-list">
  ${(set.tags || []).map(tag => `<span class="tag-pill">#${escapeSetHtml(tag)}</span>`).join('')}
  </div>
  <div class="card-footer-btns">
- <button type="button" class="btn-book-look" onclick="triggerDepositBooking('${set.id}')" style="background: rgba(212, 163, 115, 0.2); border-color: var(--border-gold);">
+ ${set.isEditorial ? '' : depositAmount ? `<button type="button" class="btn-book-look" onclick="triggerDepositBooking('${set.id}')" style="background: rgba(212, 163, 115, 0.2); border-color: var(--border-gold);">
  <i class="fa-solid fa-credit-card"></i> Pay 30% (Ksh ${depositAmount.toLocaleString()})
- </button>
+ </button>` : `<a class="btn-book-look" href="${getWhatsAppBookingLink(set)}" target="_blank" rel="noopener">Ask about pricing</a>`}
+ ${workPage && !set.isEditorial && persistedSetIds.has(set.id) ? `<button type="button" class="quiet-action card-price-editor" data-edit-price="${set.id}">Edit price</button>` : ''}
  <a href="${getWhatsAppBookingLink(set)}" target="_blank" class="action-circle-btn" style="border-radius: var(--radius-md); width: 44px; height: 38px;" title="Chat on WhatsApp">
  <i class="fa-brands fa-whatsapp" style="font-size: 1.1rem; color: #25d366;"></i>
  </a>
@@ -329,7 +338,7 @@ function renderGallery() {
 
 function triggerDepositBooking(id) {
  const set = allSets.find(s => s.id === id);
- if (set && window.equityPayment) {
+ if (set?.price && window.equityPayment) {
  window.equityPayment.openPaymentModal(set);
  }
 }
@@ -619,7 +628,7 @@ function openLightbox(id) {
  document.getElementById('lightbox-title').textContent = set.title;
  document.getElementById('lightbox-category').textContent = set.category;
  document.getElementById('lightbox-style').textContent = set.style;
- document.getElementById('lightbox-price').textContent = `Ksh ${set.price.toLocaleString()}`;
+ document.getElementById('lightbox-price').textContent = workPriceLabel(set);
  document.getElementById('lightbox-desc').textContent = set.description || "Exclusive bespoke nail styling by Denis at Aura Nails Hub Embu.";
  
  const tagsContainer = document.getElementById('lightbox-tags');
@@ -629,6 +638,8 @@ function openLightbox(id) {
 
  const depositBtn = document.getElementById('lightbox-pay-deposit-btn');
  if (depositBtn) {
+ depositBtn.hidden = !set.price;
+ depositBtn.disabled = !set.price;
  const deposit = Math.ceil(set.price * 0.3);
  depositBtn.innerHTML = `<i class="fa-solid fa-credit-card"></i> Book with 30% Deposit (Ksh ${deposit.toLocaleString()})`;
  }
@@ -641,9 +652,15 @@ function openLightbox(id) {
  modal.classList.add('active');
 }
 
+function workPriceLabel(set) {
+ return set.price ? `Ksh ${set.price.toLocaleString()}` : 'Price on request';
+}
+
 function getWhatsAppBookingLink(set) {
  const deposit = Math.ceil(set.price * 0.3);
- const message = encodeURIComponent(`Hi Aura Nails Hub! I would love to book the "${set.title}" look (${set.category} - Ksh ${set.price}) with a 30% deposit (Ksh ${deposit}). Are you available for an appointment in Embu?`);
+ const message = encodeURIComponent(set.price
+  ? `Hi Aura Nails Hub! I would love to book the "${set.title}" look (${set.category} - Ksh ${set.price}) with a 30% deposit (Ksh ${deposit}). Are you available for an appointment in Embu?`
+  : `Hi Aura Nails Hub! What is the price and availability for the "${set.title}" look in Embu?`);
  return `https://wa.me/${WHATSAPP_PHONE}?text=${message}`;
 }
 

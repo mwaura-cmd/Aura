@@ -146,13 +146,13 @@
     return `<article class="taste-card" data-reveal data-set-id="${set.id}">
       <figure><a href="work.html?set=${encodeURIComponent(set.id)}"><img src="${escapeSetHtml(set.imageUrl)}" alt="${escapeSetHtml(set.title)}" loading="lazy"></a></figure>
       <div class="taste-copy">
-        <small>${escapeSetHtml(set.category || 'Aura work')} · ${money(set.price)}</small>
+        <small>${escapeSetHtml(set.category || 'Aura work')}${set.isEditorial ? '' : ` · ${workPriceLabel(set)}`}</small>
         <h3>${escapeSetHtml(set.title)}</h3>
         <p>${escapeSetHtml(set.style || set.description)}</p>
         <div class="card-actions">
           <button class="quiet-action ${saved ? 'is-saved' : ''}" type="button" data-save-set="${set.id}">${saved ? 'Saved' : 'Save'}</button>
           <button class="quiet-action" type="button" data-share-set="${set.id}">Share</button>
-          <a class="quiet-action" href="work.html?set=${encodeURIComponent(set.id)}">View · reserve ${money(deposit)}</a>
+          <a class="quiet-action" href="work.html?set=${encodeURIComponent(set.id)}">${deposit ? `View · reserve ${money(deposit)}` : 'View'}</a>
         </div>
       </div>
     </article>`;

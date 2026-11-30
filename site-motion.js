@@ -57,7 +57,7 @@
       card.dataset.v2Polished = '1';
 
       const wa = card.querySelector('.card-footer-btns a[href*="wa.me"]');
-      const button = card.querySelector('.btn-book-look');
+      const button = card.querySelector('button.btn-book-look');
       if (button && wa) {
         button.innerHTML = 'Book this look <span aria-hidden="true">↗</span>';
         button.onclick = e => {
@@ -123,22 +123,76 @@
     else img.addEventListener('load', () => img.classList.add('is-loaded-media'), { once: true });
   });
 
+  const workDialog = document.getElementById('work-lightbox');
+  const workVideo = workDialog?.querySelector('video');
+  const workImage = workDialog?.querySelector('.v2-lightbox-media img');
+  const workMediaNav = workDialog?.querySelector('.work-media-navigation');
+  const previousMedia = document.getElementById('work-media-previous');
+  const nextMedia = document.getElementById('work-media-next');
+  const mediaPosition = document.getElementById('work-media-position');
+  let workMedia = [];
+  let workMediaIndex = 0;
+  let workMediaTitle = '';
+  let workMediaCover = '';
+
+  function stopWorkVideo() {
+    if (!workVideo?.hasAttribute('src')) return;
+    workVideo.pause();
+    workVideo.removeAttribute('src');
+    workVideo.load();
+  }
+
+  function showWorkMedia(index, play = false) {
+    const item = workMedia[index];
+    if (!item) return;
+    stopWorkVideo();
+    workMediaIndex = index;
+    const video = item.type === 'video';
+    workImage.hidden = video;
+    workVideo.hidden = !video;
+    if (video) {
+      workVideo.src = item.url;
+      workVideo.poster = item.poster || workMediaCover;
+      workVideo.setAttribute('aria-label', item.label || workMediaTitle);
+      if (play) workVideo.play().catch(() => {});
+    } else {
+      workImage.src = item.url;
+      workImage.alt = item.label || workMediaTitle;
+    }
+    workMediaNav.hidden = workMedia.length < 2;
+    mediaPosition.textContent = `${index + 1} of ${workMedia.length}${item.label ? ` · ${item.label}` : ''}`;
+    previousMedia.disabled = index === 0;
+    nextMedia.disabled = index === workMedia.length - 1;
+  }
+
   function openWorkLightbox(card) {
-    const dialog = document.getElementById('work-lightbox');
-    if (!dialog || !card) return;
+    if (!workDialog || !card) return;
     const source = card.querySelector('.card-image-wrap img');
-    const title = card.querySelector('.card-title')?.textContent?.trim() || 'Aura set';
-    const style = card.querySelector('.card-style-sub')?.textContent?.trim() || 'Nail artistry by Denis';
+    const videoUrl = source?.parentElement.dataset.videoUrl;
+    const set = window.__allSetsRef?.find(item => item.id === card.dataset.id);
+    const title = set?.title || 'Aura set';
+    const style = set?.description || set?.style || 'Nail artistry by Denis';
     const wa = card.querySelector('.card-footer-btns a[href*="wa.me"]')?.href || 'https://wa.me/254741959888';
-    const image = dialog.querySelector('.v2-lightbox-media img');
-    if (image && source) { image.src = source.src; image.alt = source.alt || title; }
-    const heading = dialog.querySelector('.v2-lightbox-copy h2');
-    const paragraph = dialog.querySelector('.v2-lightbox-copy p');
-    const action = dialog.querySelector('.v2-lightbox-copy .button');
+    const publishablePath = /^media\/[a-z0-9_-]+\.(?:jpe?g|png|webp|mp4|webm)$/i;
+    workMedia = Array.isArray(set?.media) ? set.media.filter(item =>
+      ['photo', 'video'].includes(item?.type) && typeof item.url === 'string' && publishablePath.test(item.url)) : [];
+    if (!workMedia.length) {
+      workMedia = videoUrl ? [{ type: 'video', url: videoUrl }] : [{ type: 'photo', url: source?.src }];
+    }
+    workMediaTitle = title;
+    workMediaCover = source?.src || '';
+    workDialog.toggleAttribute('data-work-media', Boolean(Array.isArray(set?.media) && set.media.length));
+    const heading = workDialog.querySelector('.v2-lightbox-copy h2');
+    const paragraph = workDialog.querySelector('.v2-lightbox-copy p');
+    const action = workDialog.querySelector('.v2-lightbox-copy .button');
     if (heading) heading.textContent = title;
     if (paragraph) paragraph.textContent = style;
-    if (action) action.href = wa;
-    dialog.showModal();
+    if (action) {
+      action.hidden = set?.isEditorial === true;
+      action.href = wa;
+    }
+    workDialog.showModal();
+    showWorkMedia(0, workMedia.length === 1);
   }
 
   function openReferenceLightbox(card) {
@@ -162,11 +216,16 @@
   document.querySelectorAll('.v2-lightbox').forEach(dialog => {
     dialog.querySelector('.v2-lightbox-close')?.addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', e => {
+      if (e.target !== dialog) return;
       const rect = dialog.getBoundingClientRect();
       const outside = e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
       if (outside) dialog.close();
     });
   });
+
+  previousMedia?.addEventListener('click', () => showWorkMedia(workMediaIndex - 1));
+  nextMedia?.addEventListener('click', () => showWorkMedia(workMediaIndex + 1));
+  workDialog?.addEventListener('close', stopWorkVideo);
 
   document.addEventListener('click', e => {
     const workImage = e.target.closest('.aura-work-page .card-image-wrap');

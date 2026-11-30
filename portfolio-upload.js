@@ -10,6 +10,12 @@
   const submit = form.querySelector('button[type="submit"]');
   const close = document.getElementById('portfolio-close');
   const signOut = document.getElementById('portfolio-sign-out');
+  const priceDialog = document.getElementById('portfolio-price-dialog');
+  const priceForm = document.getElementById('portfolio-price-form');
+  const priceInput = priceForm.elements.price;
+  const priceStatus = document.getElementById('portfolio-price-status');
+  const priceClose = document.getElementById('portfolio-price-close');
+  const priceSubmit = priceForm.querySelector('button[type="submit"]');
   let admin = false;
 
   function showStatus(element, message) {
@@ -21,7 +27,9 @@
     admin = enabled;
     signIn.hidden = enabled;
     upload.hidden = !enabled;
+    document.body.toggleAttribute('data-portfolio-admin', enabled);
     if (!enabled && dialog.open) dialog.close();
+    if (!enabled && priceDialog.open) priceDialog.close();
   }
 
   function updateDestination() {
@@ -67,6 +75,39 @@
     showStatus(formStatus, '');
   });
   form.addEventListener('change', updateDestination);
+
+  document.getElementById('gallery-grid').addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-price]');
+    if (!admin || !button) return;
+    const set = window.__allSetsRef.find(item => item.id === button.dataset.editPrice);
+    if (!set) return;
+    priceDialog.dataset.setId = set.id;
+    document.getElementById('portfolio-price-set').textContent = set.title;
+    priceInput.value = set.price ?? '';
+    showStatus(priceStatus, '');
+    priceDialog.showModal();
+    priceInput.focus();
+  });
+
+  priceClose.addEventListener('click', () => priceDialog.close());
+  priceDialog.addEventListener('cancel', event => {
+    if (priceSubmit.disabled) event.preventDefault();
+  });
+  priceForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!admin || priceSubmit.disabled) return;
+    priceInput.disabled = priceClose.disabled = priceSubmit.disabled = true;
+    showStatus(priceStatus, 'Saving price…');
+    try {
+      await manager.updateSetPrice(priceDialog.dataset.setId, priceInput.value);
+      priceDialog.close();
+      showStatus(pageStatus, 'Price saved.');
+    } catch (error) {
+      showStatus(priceStatus, error.code ? 'Could not save the price. Try again.' : error.message);
+    } finally {
+      priceInput.disabled = priceClose.disabled = priceSubmit.disabled = false;
+    }
+  });
 
   signOut.addEventListener('click', async () => {
     try {

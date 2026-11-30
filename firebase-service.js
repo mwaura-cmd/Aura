@@ -6,6 +6,15 @@
 const STUDIO_ADMIN_EMAIL = 'auranailshubembu@gmail.com';
 const PORTFOLIO_PHOTO_LIMIT = 900000;
 
+function parsePortfolioPrice(value) {
+    if (value == null || String(value).trim() === '') return null;
+    const price = Number(value);
+    if (!Number.isInteger(price) || price < 1 || price > 100000) {
+        throw new Error('Enter a whole price from Ksh 1 to 100,000, or leave it blank.');
+    }
+    return price;
+}
+
 async function preparePortfolioPhoto(file) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file?.type) || !file.size) {
         throw new Error('Choose a JPG, PNG or WebP photo.');
@@ -194,14 +203,18 @@ class FirebaseManager {
         return () => {};
     }
 
-    async uploadSet(setData) {
+    async requireStudioWriteAccess() {
         if (!this.isInitialized || !this.isOnline) {
-            throw new Error('Connect to Firebase before publishing media.');
+            throw new Error('Connect to Firebase before saving changes.');
         }
         const auth = this.getAdminAuth();
         if (!(await this.isStudioAdmin(auth.currentUser))) {
-            throw new Error('Sign in with the studio Google account to publish media.');
+            throw new Error('Sign in with the studio Google account to save changes.');
         }
+    }
+
+    async uploadSet(setData) {
+        await this.requireStudioWriteAccess();
         if (!['work', 'inspo'].includes(setData.destination)) {
             throw new Error('Choose Work or Inspo.');
         }
@@ -217,7 +230,7 @@ class FirebaseManager {
             category: setData.category || 'Gel Polish',
             style: setData.style || 'Custom Artistry',
             description: setData.description || '',
-            price: setData.destination === 'work' ? Number(setData.price) || 800 : 0,
+            price: setData.destination === 'work' ? parsePortfolioPrice(setData.price) : 0,
             imageUrl: setData.imageUrl,
             tags: (setData.tags || '').split(',').map(tag => tag.trim()).filter(Boolean),
             isCustomUpload: true,
@@ -227,6 +240,12 @@ class FirebaseManager {
 
         await setDoc(ref, item);
         return item;
+    }
+
+    async updateSetPrice(id, value) {
+        await this.requireStudioWriteAccess();
+        const { doc, updateDoc } = window.firebaseFirestore;
+        await updateDoc(doc(this.db, 'nail_sets', id), { price: parsePortfolioPrice(value) });
     }
 
     // Delete a set
