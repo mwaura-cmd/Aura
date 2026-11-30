@@ -31,7 +31,8 @@
 
     const save = document.getElementById('notw-save-btn');
     if (save) {
-      save.addEventListener('click', () => {
+      save.addEventListener('click', async () => {
+        if (!(await window.firebaseManager.isStudioAdmin().catch(() => false))) return;
         const useUpload = document.getElementById('notw-checkbox')?.checked;
         const customTitle = document.getElementById('notw-custom-title')?.value.trim();
         const customCat = document.getElementById('notw-custom-cat')?.value.trim();

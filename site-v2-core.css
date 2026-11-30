@@ -229,6 +229,39 @@ html.is-leaving .page-transition::after { opacity: .9; }
 .aura-work-page .service-list-price { margin-top: 8px !important; }
 .aura-work-page .service-list-price .amount { color: var(--muted) !important; font-size: .68rem !important; font-weight: 600 !important; }
 .aura-work-page .gallery-controls { margin: 0 0 34px !important; display: flex !important; justify-content: flex-end !important; }
+.aura-work-page .gallery-controls { align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.portfolio-admin [hidden], .portfolio-upload-dialog [hidden], .portfolio-status[hidden] { display: none; }
+.portfolio-status { margin: 0 0 18px; color: var(--lacquer); font-size: .85rem; }
+.portfolio-status a { color: inherit; text-decoration: underline; }
+.portfolio-upload-dialog {
+  width: min(500px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(20px, 5vw, 34px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.portfolio-upload-dialog::backdrop { background: rgba(28, 23, 21, .65); }
+.portfolio-upload-dialog header, .portfolio-upload-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.portfolio-upload-dialog h2 { margin: 0; font: 400 2.2rem/.95 var(--serif); }
+.portfolio-upload-dialog form { display: grid; gap: 14px; margin-top: 20px; }
+.portfolio-upload-dialog fieldset { min-width: 0; padding: 10px 12px 12px; border: 1px solid var(--line); }
+.portfolio-upload-dialog label, .portfolio-upload-dialog legend { font-size: .8rem; font-weight: 600; }
+.portfolio-destinations label { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; }
+.portfolio-destinations input { accent-color: var(--lacquer); }
+.portfolio-upload-dialog input:not([type=radio]), .portfolio-upload-dialog select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+}
+.portfolio-work-details { display: grid; gap: 10px; }
+.portfolio-upload-dialog .portfolio-status { margin: 0; }
 .aura-work-page .gallery-search-wrap { position: relative !important; width: min(100%,420px) !important; }
 .aura-work-page .gallery-search-input { width: 100% !important; min-height: 48px !important; border: 0 !important; border-bottom: 1px solid var(--ink) !important; border-radius: 0 !important; background: transparent !important; color: var(--ink) !important; padding: 0 8px 0 30px !important; box-shadow: none !important; outline: none !important; }
 .aura-work-page .search-icon { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); color: var(--muted) !important; }

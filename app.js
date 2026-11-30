@@ -191,43 +191,25 @@ const INSPO_ITEMS = [
 
 // App State
 let allSets = [];
+let allInspoItems = INSPO_ITEMS;
 let currentCategory = 'all';
 let currentSearchQuery = '';
 let currentSelectedImageBase64 = null;
+let selectedImageRequest = 0;
 let activeLightboxSet = null;
 
 const WHATSAPP_PHONE = '254741959888';
-const ADMIN_PASS_HASH = '3fe655d6'; // simple hash of 'aura2024' - change via checkAdminPass()
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-function checkAdminPass() {
- const entered = prompt('Enter admin password to upload:');
- if (!entered) return false;
- // Simple 8-char hash check (djb2)
- let hash = 5381;
- for (let i = 0; i < entered.length; i++) {
- hash = ((hash << 5) + hash) + entered.charCodeAt(i);
- hash = hash & 0xFFFFFFFF;
- }
- const hexHash = (hash >>> 0).toString(16).padStart(8, '0');
- return hexHash === ADMIN_PASS_HASH;
+function escapeSetHtml(value) {
+ return String(value ?? '').replace(/[&<>"']/g, character => HTML_ENTITIES[character]);
 }
-
 document.addEventListener('DOMContentLoaded', async () => {
  initApp();
 });
 
 async function initApp() {
- // 1. Initialize Firebase / Local Storage
- if (window.firebaseManager) {
- await window.firebaseManager.initialize();
- }
-
- // 2. Load sets (Seed default + custom sets)
  loadAllSets();
-
- // 3. Render initial views
- renderGallery();
- renderInspoVault();
  initFilterTabs();
  initSearch();
  initUploadModal();
@@ -236,33 +218,35 @@ async function initApp() {
  initPaymentModalListeners();
  initFirebaseModal();
  initMobileNav();
+ if (window.firebaseManager) {
+  const connection = await window.firebaseManager.initialize();
+  if (connection.mode === 'firebase') window.firebaseManager.subscribeToSets(loadAllSets);
+ }
 }
 
 /* ==========================================================================
  DATA MANAGEMENT & SYNC
  ========================================================================== */
-function loadAllSets() {
- const customSets = window.firebaseManager ? window.firebaseManager.getLocalSets() : [];
- 
- // Combine custom sets with defaults (custom sets appear first)
- const combinedMap = new Map();
- customSets.forEach(s => combinedMap.set(s.id, s));
- DEFAULT_SETS.forEach(s => {
- if (!combinedMap.has(s.id)) combinedMap.set(s.id, s);
- });
-
- allSets = Array.from(combinedMap.values());
-
- // Listen for live Firestore updates if configured
- if (window.firebaseManager) {
- window.firebaseManager.subscribeToSets((remoteSets) => {
- if (remoteSets && remoteSets.length > 0) {
- remoteSets.forEach(s => combinedMap.set(s.id, s));
- allSets = Array.from(combinedMap.values());
+function loadAllSets(remoteSets = []) {
+ const localSets = window.firebaseManager?.getLocalSets() || [];
+ const uploaded = new Map();
+ for (const set of [...localSets, ...remoteSets]) {
+  if (typeof set?.id !== 'string' || !/^[\w-]+$/.test(set.id)) continue;
+  if (typeof set.title !== 'string' || typeof set.category !== 'string' || typeof set.imageUrl !== 'string') continue;
+  const tags = Array.isArray(set.tags) ? set.tags.filter(tag => typeof tag === 'string') : [];
+  uploaded.set(set.id, { ...set, tags, style: String(set.style || ''), price: Number(set.price) || 0 });
+ }
+ const newest = [...uploaded.values()].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+ const work = newest.filter(set => set.destination !== 'inspo');
+ const inspo = newest.filter(set => set.destination === 'inspo');
+ allSets = [...work, ...DEFAULT_SETS.filter(set => !work.some(upload => upload.id === set.id))];
+ allInspoItems = [
+  ...inspo.map(set => ({ id: set.id, img: set.imageUrl, category: set.category, style: set.title })),
+  ...INSPO_ITEMS.filter(item => !inspo.some(upload => upload.id === item.id))
+ ];
  renderGallery();
- }
- });
- }
+ renderInspoVault();
+ window.dispatchEvent(new Event('aura:media-updated'));
 }
 
 /* ==========================================================================
@@ -301,8 +285,8 @@ function renderGallery() {
  return `
  <div class="gallery-card tilt-card" data-id="${set.id}">
  <div class="card-image-wrap" onclick="openLightbox('${set.id}')">
- <img src="${set.imageUrl}" alt="${set.title}" loading="lazy">
- <span class="card-badge-category">${set.category}</span>
+ <img src="${escapeSetHtml(set.imageUrl)}" alt="${escapeSetHtml(set.title)}" loading="lazy">
+ <span class="card-badge-category">${escapeSetHtml(set.category)}</span>
  <span class="card-badge-price">Ksh ${set.price.toLocaleString()}</span>
  <div class="card-quick-actions">
  <button class="action-circle-btn" onclick="event.stopPropagation(); toggleLike('${set.id}')" title="Like">
@@ -317,13 +301,13 @@ function renderGallery() {
  </div>
  </div>
  <div class="card-content">
- <h3 class="card-title">${set.title}</h3>
- <p class="card-style-sub">${set.style}</p>
+ <h3 class="card-title">${escapeSetHtml(set.title)}</h3>
+ <p class="card-style-sub">${escapeSetHtml(set.style)}</p>
  <div style="font-size: 0.78rem; color: var(--gold-light); font-weight: 600; margin-top: 2px;">
  30% Deposit: Ksh ${depositAmount.toLocaleString()}
  </div>
  <div class="card-tags-list">
- ${(set.tags || []).map(tag => `<span class="tag-pill">#${tag}</span>`).join('')}
+ ${(set.tags || []).map(tag => `<span class="tag-pill">#${escapeSetHtml(tag)}</span>`).join('')}
  </div>
  <div class="card-footer-btns">
  <button type="button" class="btn-book-look" onclick="triggerDepositBooking('${set.id}')" style="background: rgba(212, 163, 115, 0.2); border-color: var(--border-gold);">
@@ -395,17 +379,21 @@ function renderInspoVault() {
  const container = document.getElementById('inspo-scroll');
  if (!container) return;
 
- container.innerHTML = INSPO_ITEMS.map(item => `
- <div class="inspo-card tilt-card" onclick="bookInspoLook('${item.category}', '${item.style}')">
+ container.innerHTML = allInspoItems.map(item => `
+ <div class="inspo-card tilt-card" data-inspo-id="${item.id}">
  <div class="inspo-img-wrap">
- <img src="${item.img}" alt="${item.style}" loading="lazy">
+ <img src="${escapeSetHtml(item.img)}" alt="${escapeSetHtml(item.style)}" loading="lazy">
  </div>
  <div class="inspo-meta">
- <div class="inspo-category">${item.category}</div>
- <div class="inspo-style">${item.style}</div>
+ <div class="inspo-category">${escapeSetHtml(item.category)}</div>
+ <div class="inspo-style">${escapeSetHtml(item.style)}</div>
  </div>
  </div>
  `).join('');
+ container.querySelectorAll('.inspo-card').forEach((card, index) => {
+  const item = allInspoItems[index];
+  card.onclick = () => bookInspoLook(item.category, item.style);
+ });
 }
 
 function bookInspoLook(category, style) {
@@ -429,12 +417,16 @@ function initUploadModal() {
 
  if (!modal) return;
 
- openBtns.forEach(btn => btn.addEventListener('click', () => {
- if (!checkAdminPass()) {
- showToast('Access denied. Admin credentials required to upload.');
- return;
+ openBtns.forEach(btn => btn.addEventListener('click', async () => {
+ try {
+  const manager = window.firebaseManager;
+  await manager.initialize();
+  const auth = manager.getAdminAuth();
+  if (!(await manager.isStudioAdmin(auth.currentUser))) await manager.signInAsStudioAdmin();
+  modal.classList.add('active');
+ } catch (error) {
+  showToast(error.code ? 'Could not sign in with Google.' : error.message);
  }
- modal.classList.add('active');
  }));
 
  closeBtn?.addEventListener('click', () => {
@@ -477,6 +469,7 @@ function initUploadModal() {
 
  removeImgBtn?.addEventListener('click', (e) => {
  e.stopPropagation();
+ selectedImageRequest++;
  currentSelectedImageBase64 = null;
  if (fileInput) fileInput.value = '';
  previewBox.style.display = 'none';
@@ -507,6 +500,7 @@ function initUploadModal() {
  const tags = document.getElementById('set-tags').value;
 
  const newSet = await window.firebaseManager.uploadSet({
+ destination: 'work',
  title,
  category,
  style,
@@ -516,15 +510,12 @@ function initUploadModal() {
  tags
  });
 
- allSets.unshift(newSet);
- renderGallery();
-
+ const notwChecked = document.getElementById('notw-checkbox')?.checked;
  modal.classList.remove('active');
  resetUploadForm();
  showToast('Set successfully published to Aura Nails Hub!');
 
  // Auto-save Nail of the Week if checkbox was checked
- const notwChecked = document.getElementById('notw-checkbox')?.checked;
  if (notwChecked) {
   const notwData = { title, category, setId: newSet.id, updatedAt: new Date().toISOString() };
   localStorage.setItem('aura-notw', JSON.stringify(notwData));
@@ -555,28 +546,13 @@ function initUploadModal() {
  });
 }
 
-function handleImageFile(file) {
- if (!file.type.startsWith('image/')) {
- showToast("Please upload a valid image file.");
- return;
- }
-
- const reader = new FileReader();
- reader.onload = (event) => {
- // Compress image using canvas
- const img = new Image();
- img.src = event.target.result;
- img.onload = () => {
- const canvas = document.createElement('canvas');
- const MAX_WIDTH = 1200;
- const scale = Math.min(1, MAX_WIDTH / img.width);
- canvas.width = img.width * scale;
- canvas.height = img.height * scale;
-
- const ctx = canvas.getContext('2d');
- ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
- currentSelectedImageBase64 = canvas.toDataURL('image/jpeg', 0.85);
+async function handleImageFile(file) {
+ const request = ++selectedImageRequest;
+ currentSelectedImageBase64 = null;
+ try {
+  const photo = await preparePortfolioPhoto(file);
+  if (request !== selectedImageRequest) return;
+  currentSelectedImageBase64 = photo;
 
  // Update preview
  const previewBox = document.getElementById('image-preview');
@@ -589,12 +565,13 @@ function handleImageFile(file) {
  dropzone.querySelector('.dropzone-icon').style.display = 'none';
  dropzone.querySelector('.dropzone-text').style.display = 'none';
  }
- };
- };
- reader.readAsDataURL(file);
+ } catch (error) {
+  if (request === selectedImageRequest) showToast(error.message);
+ }
 }
 
 function resetUploadForm() {
+ selectedImageRequest++;
  const form = document.getElementById('upload-form');
  if (form) form.reset();
  currentSelectedImageBase64 = null;
@@ -647,7 +624,7 @@ function openLightbox(id) {
  
  const tagsContainer = document.getElementById('lightbox-tags');
  if (tagsContainer) {
- tagsContainer.innerHTML = (set.tags || []).map(t => `<span class="tag-pill">#${t}</span>`).join('');
+ tagsContainer.innerHTML = (set.tags || []).map(t => `<span class="tag-pill">#${escapeSetHtml(t)}</span>`).join('');
  }
 
  const depositBtn = document.getElementById('lightbox-pay-deposit-btn');

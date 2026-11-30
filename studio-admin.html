@@ -19,16 +19,7 @@
  <!-- Main Stylesheet -->
  <link rel="stylesheet" href="style.css">
 
- <!-- Firebase SDK v10 (Modular via ESM) -->
- <script type="module">
- import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
- import { getFirestore, collection, doc, setDoc, getDocs, onSnapshot, query, orderBy, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
- import { getStorage, ref, uploadString, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-
- window.firebaseApp = { initializeApp };
- window.firebaseFirestore = { getFirestore, collection, doc, setDoc, getDocs, onSnapshot, query, orderBy, deleteDoc };
- window.firebaseStorage = { getStorage, ref, uploadString, getDownloadURL };
- </script>
+ <script type="module" src="firebase-web.js"></script>
 </head>
 
 <body>
@@ -645,7 +636,7 @@
  <form id="upload-form">
  <!-- Dropzone -->
  <div class="dropzone-area" id="dropzone">
- <input type="file" id="file-input" accept="image/*" style="display: none;">
+ <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" style="display: none;">
  <div class="dropzone-icon">
  <i class="fa-solid fa-cloud-arrow-up"></i>
  </div>

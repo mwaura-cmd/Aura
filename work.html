@@ -9,14 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="site-v2.css?v=20260907c">
   <link rel="stylesheet" href="experience-v3.css?v=20260907c">
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, doc, setDoc, getDocs, onSnapshot, query, orderBy, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { getStorage, ref, uploadString, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
-    window.firebaseApp = { initializeApp };
-    window.firebaseFirestore = { getFirestore, collection, doc, setDoc, getDocs, onSnapshot, query, orderBy, deleteDoc };
-    window.firebaseStorage = { getStorage, ref, uploadString, getDownloadURL };
-  </script>
+  <script type="module" src="firebase-web.js"></script>
 </head>
 <body class="aura-work-page">
   <header class="site-header">
@@ -65,7 +58,12 @@
 
         <div class="gallery-controls">
           <div class="gallery-search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input type="text" id="gallery-search" class="gallery-search-input" placeholder="Search by finish, shape or tag" aria-label="Search portfolio"></div>
+          <div class="portfolio-admin">
+            <button class="quiet-action" id="portfolio-sign-in" type="button">Studio sign in</button>
+            <button class="button" id="portfolio-upload" type="button" aria-haspopup="dialog" hidden>Upload media</button>
+          </div>
         </div>
+        <p class="portfolio-status" id="portfolio-status" role="status" hidden></p>
         <div class="gallery-grid" id="gallery-grid"></div>
       </div>
     </section>
@@ -118,9 +116,58 @@
     <div class="v2-lightbox-copy"><div class="eyebrow">AURA / WORK</div><h2></h2><p></p><a class="button" href="#" target="_blank" rel="noopener">Book this direction <span class="arrow">↗</span></a></div>
   </dialog>
 
+  <dialog class="portfolio-upload-dialog" id="portfolio-upload-dialog" aria-labelledby="portfolio-upload-title">
+    <header>
+      <h2 id="portfolio-upload-title">Upload media</h2>
+      <button class="quiet-action" id="portfolio-close" type="button">Close</button>
+    </header>
+    <form id="portfolio-upload-form">
+      <fieldset class="portfolio-destinations">
+        <legend>Publish to</legend>
+        <label><input type="radio" name="destination" value="work" required> Work</label>
+        <label><input type="radio" name="destination" value="inspo" required> Inspo</label>
+      </fieldset>
+      <label>Photo
+        <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <label>Title
+        <input name="title" type="text" maxlength="100" required>
+      </label>
+      <label>Category
+        <select name="category" required>
+          <option value="">Select a category</option>
+          <option>Gel Polish</option>
+          <option>Tips + Gel</option>
+          <option>Gumgel Overlays</option>
+          <option>Gumgel + Tips</option>
+          <option>3D &amp; Chrome Art</option>
+          <option>Pedicure</option>
+        </select>
+      </label>
+      <fieldset class="portfolio-work-details" id="portfolio-work-details" disabled hidden>
+        <legend>Work details</legend>
+        <label>Style
+          <input name="style" type="text" maxlength="100" required>
+        </label>
+        <label>Price (Ksh)
+          <input name="price" type="number" min="1" max="100000" step="1" required>
+        </label>
+        <label>Tags (optional)
+          <input name="tags" type="text" maxlength="160" placeholder="Chrome, French, almond">
+        </label>
+      </fieldset>
+      <p class="portfolio-status" id="portfolio-upload-status" role="status" hidden></p>
+      <div class="portfolio-upload-actions">
+        <button class="button" type="submit">Publish photo</button>
+        <button class="quiet-action" id="portfolio-sign-out" type="button">Sign out</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="env-config.js"></script>
   <script src="firebase-service.js"></script>
   <script src="app.js"></script>
+  <script src="portfolio-upload.js" defer></script>
   <script src="site-motion.js?v=20260907c"></script>
   <script src="experience-v3.js?v=20260907c"></script>
   <script src="work-experience-fix.js?v=20260907c"></script>
