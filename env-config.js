@@ -54,6 +54,8 @@ class EnvLoader {
             console.log("ℹ️ Using default/stored environment configuration.");
         }
 
+        this.paystackPublicKey = this.env.PAYSTACK_PUBLIC_KEY;
+
         // Apply any stored localStorage overrides
         try {
             const stored = localStorage.getItem('auranailshub_env_overrides');

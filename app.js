@@ -285,7 +285,7 @@ function renderGallery() {
  }
 
  galleryContainer.innerHTML = filtered.map(set => {
- const depositAmount = set.price ? Math.ceil(set.price * 0.3) : null;
+ const depositAmount = workDepositAmount(set);
  const videoUrl = workPage && typeof set.videoUrl === 'string'
   && /^(?:https:\/\/|media\/[a-z0-9_-]+\.(?:mp4|webm)$)/i.test(set.videoUrl) ? set.videoUrl : '';
  const mediaLabel = workPage && Array.isArray(set.media) && set.media.length > 1 ? 'View set' : videoUrl ? 'Play video' : '';
@@ -311,16 +311,16 @@ function renderGallery() {
  <div class="card-content">
  <h3 class="card-title">${escapeSetHtml(set.title)}</h3>
  <p class="card-style-sub">${escapeSetHtml(set.style)}</p>
- <div style="font-size: 0.78rem; color: var(--gold-light); font-weight: 600; margin-top: 2px;">
+ ${workPage ? '' : `<div style="font-size: 0.78rem; color: var(--gold-light); font-weight: 600; margin-top: 2px;">
  ${depositAmount ? `30% Deposit: Ksh ${depositAmount.toLocaleString()}` : ''}
- </div>
+ </div>`}
  <div class="card-tags-list">
  ${(set.tags || []).map(tag => `<span class="tag-pill">#${escapeSetHtml(tag)}</span>`).join('')}
  </div>
  <div class="card-footer-btns">
- ${set.isEditorial ? '' : depositAmount ? `<button type="button" class="btn-book-look" onclick="triggerDepositBooking('${set.id}')" style="background: rgba(212, 163, 115, 0.2); border-color: var(--border-gold);">
+ ${set.isEditorial ? '' : depositAmount ? (workPage ? `<button type="button" class="btn-book-look" data-work-book-set="${escapeSetHtml(set.id)}" aria-haspopup="dialog">Book this look <span aria-hidden="true">↗</span></button>` : `<button type="button" class="btn-book-look" onclick="triggerDepositBooking('${set.id}')" style="background: rgba(212, 163, 115, 0.2); border-color: var(--border-gold);">
  <i class="fa-solid fa-credit-card"></i> Pay 30% (Ksh ${depositAmount.toLocaleString()})
- </button>` : `<a class="btn-book-look" href="${getWhatsAppBookingLink(set)}" target="_blank" rel="noopener">Ask about pricing</a>`}
+ </button>`) : `<a class="btn-book-look" href="${getWhatsAppBookingLink(set)}" target="_blank" rel="noopener">Ask about pricing</a>`}
  ${workPage && !set.isEditorial && persistedSetIds.has(set.id) ? `<button type="button" class="quiet-action card-price-editor" data-edit-price="${set.id}">Edit price</button>` : ''}
  ${workPage && persistedSetIds.has(set.id) ? `<button type="button" class="quiet-action card-details-editor" data-edit-details="${set.id}">Edit details</button>` : ''}
  <a href="${getWhatsAppBookingLink(set)}" target="_blank" class="action-circle-btn" style="border-radius: var(--radius-md); width: 44px; height: 38px;" title="Chat on WhatsApp">
@@ -657,8 +657,12 @@ function workPriceLabel(set) {
  return set.price ? `Ksh ${set.price.toLocaleString()}` : 'Price on request';
 }
 
+function workDepositAmount(set) {
+ return set.price ? Math.ceil(set.price * 0.3) : null;
+}
+
 function getWhatsAppBookingLink(set) {
- const deposit = Math.ceil(set.price * 0.3);
+ const deposit = workDepositAmount(set);
  const message = encodeURIComponent(set.price
   ? `Hi Aura Nails Hub! I would love to book the "${set.title}" look (${set.category} - Ksh ${set.price}) with a 30% deposit (Ksh ${deposit}). Are you available for an appointment in Embu?`
   : `Hi Aura Nails Hub! What is the price and availability for the "${set.title}" look in Embu?`);

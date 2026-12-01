@@ -262,6 +262,12 @@ html.is-leaving .page-transition::after { opacity: .9; }
 }
 .portfolio-work-details { display: grid; gap: 10px; }
 .portfolio-upload-dialog .portfolio-status { margin: 0; }
+.work-booking-quote { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; border-block: 1px solid var(--line); padding: 12px 0; }
+#work-booking-dialog p { margin: 0; }
+#work-booking-dialog header + p, #work-booking-receipt { margin-top: 16px; }
+#work-booking-receipt p + p { margin: 10px 0 16px; }
+#work-booking-reference { overflow-wrap: anywhere; }
+#work-booking-dialog button:disabled { opacity: .55; cursor: default; }
 .aura-work-page :is(.card-price-editor, .card-details-editor, .work-media-admin) { display: none; }
 .aura-work-page[data-portfolio-admin] :is(.card-price-editor, .card-details-editor) { display: inline-block; }
 .aura-work-page[data-portfolio-admin] .work-media-admin:not([hidden]) {

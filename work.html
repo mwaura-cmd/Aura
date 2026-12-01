@@ -7,7 +7,7 @@
   <meta name="description" content="Explore nail sets by Aura Nails Hub in Embu — natural nails, Gumgel structure, extensions, chrome, 3D art and pedicures.">
   <meta name="theme-color" content="#f4eee6">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="site-v2.css?v=20261201a">
+  <link rel="stylesheet" href="site-v2.css?v=20261201b">
   <link rel="stylesheet" href="experience-v3.css?v=20260907c">
   <script type="module" src="firebase-web.js?v=20261201a"></script>
 </head>
@@ -130,7 +130,7 @@
         <button class="quiet-action" type="button" data-add-media="after">Add after</button>
       </div>
       <p id="work-media-status" role="status" hidden></p>
-      <a class="button" href="#" target="_blank" rel="noopener">Book this direction <span class="arrow">↗</span></a>
+      <a class="button" href="#" target="_blank" rel="noopener"><span data-work-book-label>Book this look</span> <span class="arrow" aria-hidden="true">↗</span></a>
     </div>
   </dialog>
 
@@ -258,12 +258,41 @@
     </form>
   </dialog>
 
-  <script src="env-config.js"></script>
+  <dialog class="portfolio-upload-dialog" id="work-booking-dialog" aria-labelledby="work-booking-title">
+    <header>
+      <h2 id="work-booking-title">Book this look</h2>
+      <button class="quiet-action" id="work-booking-close" type="button">Close</button>
+    </header>
+    <p id="work-booking-look"></p>
+    <form id="work-booking-form">
+      <div class="work-booking-quote">
+        <span>Total <strong id="work-booking-price"></strong></span>
+        <span>30% deposit <strong id="work-booking-deposit"></strong></span>
+      </div>
+      <label>Email for your Paystack receipt
+        <input name="email" type="email" autocomplete="email" required>
+      </label>
+      <p>Send your Paystack reference on WhatsApp after paying so we can confirm your appointment.</p>
+      <p class="portfolio-status" id="work-booking-status" role="status" hidden></p>
+      <div class="portfolio-upload-actions">
+        <a class="quiet-action" id="work-booking-contact" href="#" target="_blank" rel="noopener">Ask about availability</a>
+        <button class="button" type="submit" disabled>Continue to Paystack</button>
+      </div>
+    </form>
+    <div id="work-booking-receipt" hidden>
+      <p>Paystack reference <strong id="work-booking-reference"></strong></p>
+      <p>Send this reference to Aura Nails Hub to confirm your deposit and appointment time.</p>
+      <a class="button" id="work-booking-send-reference" href="#" target="_blank" rel="noopener">Send reference on WhatsApp</a>
+    </div>
+  </dialog>
+
+  <script src="env-config.js?v=20261201b"></script>
   <script src="firebase-service.js?v=20261201a"></script>
-  <script src="app.js?v=20261201a"></script>
+  <script src="app.js?v=20261201b"></script>
   <script src="portfolio-upload.js?v=20261201a" defer></script>
   <script src="portfolio-editor.js" defer></script>
-  <script src="site-motion.js?v=20261201a"></script>
+  <script src="site-motion.js?v=20261201b"></script>
+  <script src="work-booking.js?v=20261201b" defer></script>
   <script src="experience-v3.js?v=20260907c"></script>
   <script src="work-experience-fix.js?v=20260907c"></script>
 </body>

@@ -51,34 +51,10 @@
     });
   }
 
-  function polishDynamicWork() {
-    document.querySelectorAll('.aura-work-page .gallery-card').forEach(card => {
-      if (card.dataset.v2Polished === '1') return;
-      card.dataset.v2Polished = '1';
-
-      const wa = card.querySelector('.card-footer-btns a[href*="wa.me"]');
-      const button = card.querySelector('button.btn-book-look');
-      if (button && wa) {
-        button.innerHTML = 'Book this look <span aria-hidden="true">↗</span>';
-        button.onclick = e => {
-          e.preventDefault();
-          e.stopPropagation();
-          window.open(wa.href, '_blank', 'noopener');
-        };
-      }
-
-      [...card.querySelectorAll('.card-content > div')].forEach(el => {
-        if (/30% Deposit/i.test(el.textContent)) el.remove();
-      });
-    });
-  }
-
   observeReveal();
-  polishDynamicWork();
 
   const mutation = new MutationObserver(mutations => {
     if (!mutations.some(m => m.addedNodes.length)) return;
-    polishDynamicWork();
     observeReveal();
   });
   mutation.observe(document.body, { childList: true, subtree: true });
@@ -222,6 +198,15 @@
     if (action) {
       action.hidden = set?.isEditorial === true;
       action.href = wa;
+      const bookButton = card.querySelector('[data-work-book-set]');
+      action.querySelector('[data-work-book-label]').textContent = bookButton ? 'Book this look' : 'Ask about pricing';
+      if (bookButton) {
+        action.dataset.workBookSet = bookButton.dataset.workBookSet;
+        action.setAttribute('aria-haspopup', 'dialog');
+      } else {
+        delete action.dataset.workBookSet;
+        action.removeAttribute('aria-haspopup');
+      }
     }
     workDialog.showModal();
     showWorkMedia(0, workMedia.length === 1);
