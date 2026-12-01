@@ -127,6 +127,8 @@
   const workVideo = workDialog?.querySelector('video');
   const workImage = workDialog?.querySelector('.v2-lightbox-media img');
   const workMediaNav = workDialog?.querySelector('.work-media-navigation');
+  const workMediaAdmin = workDialog?.querySelector('.work-media-admin');
+  const workMediaStatus = document.getElementById('work-media-status');
   const previousMedia = document.getElementById('work-media-previous');
   const nextMedia = document.getElementById('work-media-next');
   const mediaPosition = document.getElementById('work-media-position');
@@ -134,6 +136,24 @@
   let workMediaIndex = 0;
   let workMediaTitle = '';
   let workMediaCover = '';
+  let workSetId = '';
+  let workPhotoRequest = 0;
+
+  function visibleWorkMedia(items) {
+    const path = /^(?:media\/)?[a-z0-9_.-]+\.(?:jpe?g|png|webp|mp4|webm)$/i;
+    return items.filter(item => {
+      if (!['photo', 'video'].includes(item?.type)) return false;
+      if (item.type === 'photo' && typeof item.photoId === 'string') return /^[\w-]+$/.test(item.photoId);
+      if (typeof item.url !== 'string') return false;
+      return path.test(item.url) || /^https:\/\//i.test(item.url)
+        || (item.type === 'photo' && item.url.startsWith('data:image/jpeg;base64,'));
+    });
+  }
+
+  function setWorkMediaStatus(message) {
+    workMediaStatus.textContent = message;
+    workMediaStatus.hidden = !message;
+  }
 
   function stopWorkVideo() {
     if (!workVideo?.hasAttribute('src')) return;
@@ -145,16 +165,29 @@
   function showWorkMedia(index, play = false) {
     const item = workMedia[index];
     if (!item) return;
+    const request = ++workPhotoRequest;
     stopWorkVideo();
+    setWorkMediaStatus('');
     workMediaIndex = index;
     const video = item.type === 'video';
-    workImage.hidden = video;
+    workImage.hidden = video || Boolean(item.photoId);
     workVideo.hidden = !video;
     if (video) {
       workVideo.src = item.url;
       workVideo.poster = item.poster || workMediaCover;
       workVideo.setAttribute('aria-label', item.label || workMediaTitle);
       if (play) workVideo.play().catch(() => {});
+    } else if (item.photoId) {
+      setWorkMediaStatus('Loading photo…');
+      window.firebaseManager.getSetPhoto(workSetId, item.photoId).then(url => {
+        if (!workDialog.open || request !== workPhotoRequest) return;
+        workImage.src = url;
+        workImage.alt = item.label || workMediaTitle;
+        workImage.hidden = false;
+        setWorkMediaStatus('');
+      }).catch(() => {
+        if (workDialog.open && request === workPhotoRequest) setWorkMediaStatus('This photo could not load.');
+      });
     } else {
       workImage.src = item.url;
       workImage.alt = item.label || workMediaTitle;
@@ -168,16 +201,15 @@
   function openWorkLightbox(card) {
     if (!workDialog || !card) return;
     const source = card.querySelector('.card-image-wrap img');
-    const videoUrl = source?.parentElement.dataset.videoUrl;
     const set = window.__allSetsRef?.find(item => item.id === card.dataset.id);
     const title = set?.title || 'Aura set';
     const style = set?.description || set?.style || 'Nail artistry by Denis';
     const wa = card.querySelector('.card-footer-btns a[href*="wa.me"]')?.href || 'https://wa.me/254741959888';
-    const publishablePath = /^media\/[a-z0-9_-]+\.(?:jpe?g|png|webp|mp4|webm)$/i;
-    workMedia = Array.isArray(set?.media) ? set.media.filter(item =>
-      ['photo', 'video'].includes(item?.type) && typeof item.url === 'string' && publishablePath.test(item.url)) : [];
+    workSetId = set?.id || '';
+    workMediaAdmin.hidden = !persistedSetIds.has(workSetId);
+    workMedia = set ? visibleWorkMedia(portfolioMediaItems(set)) : [];
     if (!workMedia.length) {
-      workMedia = videoUrl ? [{ type: 'video', url: videoUrl }] : [{ type: 'photo', url: source?.src }];
+      workMedia = [{ type: 'photo', url: source?.src }];
     }
     workMediaTitle = title;
     workMediaCover = source?.src || '';
@@ -225,7 +257,26 @@
 
   previousMedia?.addEventListener('click', () => showWorkMedia(workMediaIndex - 1));
   nextMedia?.addEventListener('click', () => showWorkMedia(workMediaIndex + 1));
-  workDialog?.addEventListener('close', stopWorkVideo);
+  workDialog?.addEventListener('close', () => {
+    workPhotoRequest++;
+    stopWorkVideo();
+  });
+  workMediaAdmin?.addEventListener('click', event => {
+    const button = event.target.closest('[data-add-media]');
+    const current = workMedia[workMediaIndex];
+    const setId = workSetId;
+    if (!button || !current || !persistedSetIds.has(setId)
+      || !document.body.hasAttribute('data-portfolio-admin')) return;
+    window.dispatchEvent(new CustomEvent('aura:edit-work-media', { detail: {
+      setId, anchor: portfolioMediaKey(current), position: button.dataset.addMedia, label: current.label,
+      onSaved({ items, item }) {
+        if (!workDialog.open || workSetId !== setId) return;
+        workMedia = visibleWorkMedia(items);
+        workDialog.setAttribute('data-work-media', '');
+        showWorkMedia(workMedia.findIndex(entry => entry.id === item.id));
+      }
+    } }));
+  });
 
   document.addEventListener('click', e => {
     const workImage = e.target.closest('.aura-work-page .card-image-wrap');

@@ -291,7 +291,7 @@ function renderGallery() {
  const mediaLabel = workPage && Array.isArray(set.media) && set.media.length > 1 ? 'View set' : videoUrl ? 'Play video' : '';
  return `
  <div class="gallery-card tilt-card" data-id="${set.id}" ${workPage && mediaLabel ? 'data-work-media' : ''}>
- <div class="card-image-wrap" data-video-url="${escapeSetHtml(videoUrl)}" onclick="openLightbox('${set.id}')">
+ <div class="card-image-wrap" onclick="openLightbox('${set.id}')">
  <img src="${escapeSetHtml(set.imageUrl)}" alt="${escapeSetHtml(set.title)}" loading="lazy">
  ${mediaLabel ? `<button class="card-video-button" type="button">${mediaLabel}</button>` : ''}
  <span class="card-badge-category">${escapeSetHtml(set.category)}</span>
@@ -322,6 +322,7 @@ function renderGallery() {
  <i class="fa-solid fa-credit-card"></i> Pay 30% (Ksh ${depositAmount.toLocaleString()})
  </button>` : `<a class="btn-book-look" href="${getWhatsAppBookingLink(set)}" target="_blank" rel="noopener">Ask about pricing</a>`}
  ${workPage && !set.isEditorial && persistedSetIds.has(set.id) ? `<button type="button" class="quiet-action card-price-editor" data-edit-price="${set.id}">Edit price</button>` : ''}
+ ${workPage && persistedSetIds.has(set.id) ? `<button type="button" class="quiet-action card-details-editor" data-edit-details="${set.id}">Edit details</button>` : ''}
  <a href="${getWhatsAppBookingLink(set)}" target="_blank" class="action-circle-btn" style="border-radius: var(--radius-md); width: 44px; height: 38px;" title="Chat on WhatsApp">
  <i class="fa-brands fa-whatsapp" style="font-size: 1.1rem; color: #25d366;"></i>
  </a>

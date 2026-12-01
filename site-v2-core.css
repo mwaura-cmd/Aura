@@ -250,7 +250,7 @@ html.is-leaving .page-transition::after { opacity: .9; }
 .portfolio-upload-dialog label, .portfolio-upload-dialog legend { font-size: .8rem; font-weight: 600; }
 .portfolio-destinations label { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; }
 .portfolio-destinations input { accent-color: var(--lacquer); }
-.portfolio-upload-dialog input:not([type=radio]), .portfolio-upload-dialog select {
+.portfolio-upload-dialog input:not([type=radio]), .portfolio-upload-dialog select, .portfolio-upload-dialog textarea {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -262,8 +262,15 @@ html.is-leaving .page-transition::after { opacity: .9; }
 }
 .portfolio-work-details { display: grid; gap: 10px; }
 .portfolio-upload-dialog .portfolio-status { margin: 0; }
-.aura-work-page .card-price-editor { display: none; }
-.aura-work-page[data-portfolio-admin] .card-price-editor { display: inline-block; }
+.aura-work-page :is(.card-price-editor, .card-details-editor, .work-media-admin) { display: none; }
+.aura-work-page[data-portfolio-admin] :is(.card-price-editor, .card-details-editor) { display: inline-block; }
+.aura-work-page[data-portfolio-admin] .work-media-admin:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0 0 20px;
+}
+#work-media-status { color: var(--lacquer); font-size: .82rem; }
 #portfolio-price-hint { color: var(--muted); font-size: .82rem; }
 .aura-work-page .gallery-search-wrap { position: relative !important; width: min(100%,420px) !important; }
 .aura-work-page .gallery-search-input { width: 100% !important; min-height: 48px !important; border: 0 !important; border-bottom: 1px solid var(--ink) !important; border-radius: 0 !important; background: transparent !important; color: var(--ink) !important; padding: 0 8px 0 30px !important; box-shadow: none !important; outline: none !important; }

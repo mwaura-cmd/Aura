@@ -18,6 +18,15 @@ service cloud.firestore {
           && request.resource.data.imageUrl.size() <= 900000
           && request.resource.data.imageUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
       allow update, delete: if isStudioAdmin();
+
+      match /photos/{photoId} {
+        allow get: if true;
+        allow create: if isStudioAdmin()
+            && request.resource.data.keys().hasOnly(['imageUrl'])
+            && request.resource.data.imageUrl is string
+            && request.resource.data.imageUrl.size() <= 900000
+            && request.resource.data.imageUrl.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+      }
     }
   }
 }

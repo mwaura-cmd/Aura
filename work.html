@@ -7,9 +7,9 @@
   <meta name="description" content="Explore nail sets by Aura Nails Hub in Embu — natural nails, Gumgel structure, extensions, chrome, 3D art and pedicures.">
   <meta name="theme-color" content="#f4eee6">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="site-v2.css?v=20261130a">
+  <link rel="stylesheet" href="site-v2.css?v=20261201a">
   <link rel="stylesheet" href="experience-v3.css?v=20260907c">
-  <script type="module" src="firebase-web.js?v=20261130a"></script>
+  <script type="module" src="firebase-web.js?v=20261201a"></script>
 </head>
 <body class="aura-work-page">
   <header class="site-header">
@@ -125,6 +125,11 @@
         <span id="work-media-position" role="status"></span>
         <button class="quiet-action" id="work-media-next" type="button">Next</button>
       </div>
+      <div class="work-media-admin" hidden>
+        <button class="quiet-action" type="button" data-add-media="before">Add before</button>
+        <button class="quiet-action" type="button" data-add-media="after">Add after</button>
+      </div>
+      <p id="work-media-status" role="status" hidden></p>
       <a class="button" href="#" target="_blank" rel="noopener">Book this direction <span class="arrow">↗</span></a>
     </div>
   </dialog>
@@ -193,11 +198,72 @@
     </form>
   </dialog>
 
+  <dialog class="portfolio-upload-dialog" id="portfolio-details-dialog" aria-labelledby="portfolio-details-title">
+    <header>
+      <h2 id="portfolio-details-title">Edit set details</h2>
+      <button class="quiet-action" data-close-editor type="button">Close</button>
+    </header>
+    <form id="portfolio-details-form">
+      <label>Set name
+        <input name="title" type="text" maxlength="100" required>
+      </label>
+      <label>Category
+        <input name="category" type="text" list="portfolio-categories" maxlength="80" required>
+      </label>
+      <datalist id="portfolio-categories">
+        <option value="Gel Polish"></option>
+        <option value="Tips + Gel"></option>
+        <option value="Gumgel Overlays"></option>
+        <option value="Gumgel + Tips"></option>
+        <option value="3D &amp; Chrome Art"></option>
+        <option value="Pedicure"></option>
+        <option value="Studio reel"></option>
+      </datalist>
+      <label>Style
+        <input name="style" type="text" maxlength="180">
+      </label>
+      <label>Description
+        <textarea name="description" rows="3" maxlength="500"></textarea>
+      </label>
+      <label>Tags separated by commas
+        <input name="tags" type="text" maxlength="180">
+      </label>
+      <p class="portfolio-status" role="status" hidden></p>
+      <div class="portfolio-upload-actions"><button class="button" type="submit">Save details</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="portfolio-upload-dialog" id="portfolio-media-dialog" aria-labelledby="portfolio-media-title">
+    <header>
+      <h2 id="portfolio-media-title">Add media</h2>
+      <button class="quiet-action" data-close-editor type="button">Close</button>
+    </header>
+    <form id="portfolio-media-form">
+      <p id="portfolio-media-placement"></p>
+      <label>Media type
+        <select name="type"><option value="photo">Photo</option><option value="video">Video clip</option></select>
+      </label>
+      <label id="portfolio-media-photo">Upload photo
+        <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+      </label>
+      <label id="portfolio-media-video" hidden>Existing clip or direct MP4/WebM link
+        <input name="url" type="text" inputmode="url" list="portfolio-existing-clips" required disabled>
+      </label>
+      <datalist id="portfolio-existing-clips"></datalist>
+      <label>Label (optional)
+        <input name="label" type="text" maxlength="100" placeholder="e.g. Finished set">
+      </label>
+      <p class="portfolio-status" role="status" hidden></p>
+      <div class="portfolio-upload-actions"><button class="button" type="submit">Add media</button></div>
+    </form>
+  </dialog>
+
   <script src="env-config.js"></script>
-  <script src="firebase-service.js?v=20261130a"></script>
-  <script src="app.js?v=20261130a"></script>
-  <script src="portfolio-upload.js?v=20261130a" defer></script>
-  <script src="site-motion.js?v=20261130a"></script>
+  <script src="firebase-service.js?v=20261201a"></script>
+  <script src="app.js?v=20261201a"></script>
+  <script src="portfolio-upload.js?v=20261201a" defer></script>
+  <script src="portfolio-editor.js" defer></script>
+  <script src="site-motion.js?v=20261201a"></script>
   <script src="experience-v3.js?v=20260907c"></script>
   <script src="work-experience-fix.js?v=20260907c"></script>
 </body>

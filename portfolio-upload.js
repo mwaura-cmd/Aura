@@ -30,6 +30,7 @@
     document.body.toggleAttribute('data-portfolio-admin', enabled);
     if (!enabled && dialog.open) dialog.close();
     if (!enabled && priceDialog.open) priceDialog.close();
+    window.dispatchEvent(new Event('aura:portfolio-admin-changed'));
   }
 
   function updateDestination() {
