@@ -1,6 +1,6 @@
 /**
  * Aura Nails Hub - Environment Configuration Loader
- * Safely loads variables from .env.local / env-vars.json.
+ * Loads public configuration from env-vars.json.
  * Exposes window.envLoader.ready (Promise) so other scripts can
  * await env load before reading keys — this fixes the Paystack race condition.
  */
@@ -16,8 +16,6 @@ const DEFAULT_ENV = {
     PAYSTACK_BANK_NAME: "Equity Bank",
     PAYSTACK_ACC_NAME: "AURA NAILS HUB",
     PAYSTACK_ACC_NUMBER: "0890184548340",
-    TELEGRAM_BOT_TOKEN: "",
-    TELEGRAM_CHAT_ID: "",
     FIREBASE_API_KEY: "",
     FIREBASE_PROJECT_ID: "",
     FIREBASE_STORAGE_BUCKET: "",
@@ -35,26 +33,16 @@ class EnvLoader {
 
     async loadEnv() {
         try {
-            // First attempt to load JSON format (Best for Render production)
             const jsonRes = await fetch('env-vars.json?t=' + Date.now());
             if (jsonRes.ok) {
                 const data = await jsonRes.json();
                 this.env = { ...this.env, ...data };
-                console.log('✅ Loaded env from env-vars.json. Paystack key present:', !!this.env.PAYSTACK_PUBLIC_KEY);
-            } else {
-                // Fallback to parsing .env.local (Best for local dev)
-                const response = await fetch('.env.local?t=' + Date.now());
-                if (response.ok) {
-                    const text = await response.text();
-                    this.parseEnvText(text);
-                    console.log('✅ Loaded env from .env.local. Paystack key present:', !!this.env.PAYSTACK_PUBLIC_KEY);
-                }
             }
         } catch (e) {
             console.log("ℹ️ Using default/stored environment configuration.");
         }
 
-        this.paystackPublicKey = this.env.PAYSTACK_PUBLIC_KEY;
+        this.published = Object.freeze({ ...this.env });
 
         // Apply any stored localStorage overrides
         try {
@@ -72,31 +60,8 @@ class EnvLoader {
         this._readyResolve();
     }
 
-    parseEnvText(text) {
-        const lines = text.split('\n');
-        lines.forEach(line => {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) return;
-
-            const eqIndex = trimmed.indexOf('=');
-            if (eqIndex > 0) {
-                let key = trimmed.slice(0, eqIndex).trim();
-                let value = trimmed.slice(eqIndex + 1).trim();
-
-                // Strip quotes
-                if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-                    value = value.slice(1, -1);
-                }
-
-                // Strip VITE_ prefix
-                const cleanKey = key.replace(/^VITE_/, '');
-                if (cleanKey === 'DEPOSIT_PERCENTAGE') {
-                    this.env[cleanKey] = Number(value) || 50;
-                } else {
-                    this.env[cleanKey] = value;
-                }
-            }
-        });
+    getPublished(key, fallback = '') {
+        return this.published?.[key] ?? DEFAULT_ENV[key] ?? fallback;
     }
 
     get(key, fallback = '') {

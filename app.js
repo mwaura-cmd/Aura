@@ -792,7 +792,7 @@ function initPaymentModalListeners() {
  tabStk.classList.add('active');
  tabPaybill.classList.remove('active');
  paybillSection.style.display = 'none';
- submitLabel.textContent = 'Pay with Paystack';
+ submitLabel.textContent = 'Continue with payment';
  currentPayMode = 'stk';
  });
 
@@ -800,7 +800,7 @@ function initPaymentModalListeners() {
  tabPaybill.classList.add('active');
  tabStk.classList.remove('active');
  paybillSection.style.display = 'block';
- submitLabel.textContent = 'Confirm Bank Transfer';
+ submitLabel.textContent = 'Submit transfer reference';
  currentPayMode = 'paybill';
  });
 
@@ -808,20 +808,20 @@ function initPaymentModalListeners() {
  e.preventDefault();
 
  const name = document.getElementById('client-name').value.trim();
- const phone = document.getElementById('client-phone').value.trim();
+ const email = document.getElementById('client-phone').value.trim();
  const datetime = document.getElementById('client-datetime').value.trim();
  const location = document.getElementById('client-location').value.trim();
 
  if (currentPayMode === 'stk') {
  // Trigger Paystack popup checkout
- await window.paystackPayment.triggerPaystackPopup(phone, name, datetime, location);
+ await window.paystackPayment.triggerPaystackPopup(email, name, datetime, location);
  } else {
  const txCode = document.getElementById('tx-confirm-code').value.trim();
  if (!txCode) {
- showToast('Please enter your Paystack / Bank transaction reference.');
+ showToast('Enter the reference from your bank transfer.');
  return;
  }
- await window.paystackPayment.completeManualTransfer(txCode, name, phone, datetime, location);
+ window.paystackPayment.completeManualTransfer(txCode, name, datetime, location);
  }
  });
 }

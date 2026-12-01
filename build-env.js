@@ -10,8 +10,6 @@ const envKeys = [
     'VITE_PAYSTACK_BANK_NAME',
     'VITE_PAYSTACK_ACC_NAME',
     'VITE_PAYSTACK_ACC_NUMBER',
-    'VITE_TELEGRAM_BOT_TOKEN',
-    'VITE_TELEGRAM_CHAT_ID',
     'VITE_CONTACT_EMAIL',
     'VITE_FIREBASE_API_KEY',
     'VITE_FIREBASE_AUTH_DOMAIN',
@@ -21,16 +19,19 @@ const envKeys = [
     'VITE_FIREBASE_APP_ID'
 ];
 
-let envContent = '';
 const envJson = {};
 
 envKeys.forEach(key => {
     // Check for the variable with VITE_ prefix, or without it
     const cleanKey = key.replace(/^VITE_/, '');
-    const val = process.env[key] || process.env[cleanKey];
+    const val = (process.env[key] || process.env[cleanKey])?.trim();
+
+    if (cleanKey === 'PAYSTACK_PUBLIC_KEY' && val && !/^pk_(?:live|test)_[a-z0-9]+$/i.test(val)) {
+        console.warn('Ignoring invalid Paystack public key configuration.');
+        return;
+    }
     
     if (val) {
-        envContent += `${cleanKey}=${val}\n`;
         if (cleanKey === 'DEPOSIT_PERCENTAGE') {
             envJson[cleanKey] = Number(val);
         } else {
@@ -39,6 +40,5 @@ envKeys.forEach(key => {
     }
 });
 
-fs.writeFileSync('.env.local', envContent);
 fs.writeFileSync('env-vars.json', JSON.stringify(envJson, null, 2));
-console.log('✅ Generated .env.local and env-vars.json for production static serving.');
+console.log('Generated env-vars.json for the static site.');

@@ -1,384 +1,150 @@
 /**
- * Aura Nails Hub — Paystack Payment & 50% Deposit Module
- * Handles deposit calculation, Paystack Popup Checkout,
- * manual transfer fallback, browser push notifications,
- * and digital receipt/booking-pass generation.
+ * Payment and reference handoff for the legacy studio page.
  */
-
 class PaystackPaymentEngine {
  constructor() {
- this.currentBooking = null;
- this.activeTimer = null;
- this.storageKey = 'auranailshub_bookings';
+  this.currentBooking = null;
+  this.checkoutPending = null;
  }
 
- getEnv(key, fallback = '') {
- return window.envLoader ? window.envLoader.get(key, fallback) : fallback;
- }
+ async openPaymentModal(set) {
+  await window.envLoader.ready;
+  const modal = document.getElementById('payment-modal');
+  if (!modal || this.checkoutPending) return;
 
- // ─── 50% Deposit Calculation ──────────────────────────────────────────────
- calculateDeposit(totalPrice) {
- const percentage = this.getEnv('DEPOSIT_PERCENTAGE', 50);
- const deposit = Math.ceil(totalPrice * (percentage / 100));
- const balance = totalPrice - deposit;
- return { totalPrice, percentage, deposit, balance };
- }
-
- // ─── Unique Reference Generator ───────────────────────────────────────────
- generateReference() {
- const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
- let ref = '';
- for (let i = 0; i < 5; i++) {
- ref += chars.charAt(Math.floor(Math.random() * chars.length));
- }
- return `AURA-${ref}`;
- }
-
- // ─── Open Payment Modal ───────────────────────────────────────────────────
- openPaymentModal(setDetails) {
- const modal = document.getElementById('payment-modal');
- if (!modal) return;
-
- const pricing = this.calculateDeposit(Number(setDetails.price) || 1000);
-
- this.currentBooking = {
- reference: this.generateReference(),
- setId: setDetails.id || 'custom',
- setTitle: setDetails.title || 'Custom Luxury Set',
- setCategory: setDetails.category || 'Custom Nail Art',
- setImageUrl: setDetails.imageUrl || 'nails1.png.png',
- totalPrice: pricing.totalPrice,
- depositAmount: pricing.deposit,
- balanceAmount: pricing.balance,
- status: 'pending',
- createdAt: new Date().toISOString()
- };
-
- // Populate modal fields
- document.getElementById('pay-set-title').textContent = this.currentBooking.setTitle;
- document.getElementById('pay-set-category').textContent = this.currentBooking.setCategory;
- const setImgEl = document.getElementById('pay-set-img');
- if (setImgEl) setImgEl.src = this.currentBooking.setImageUrl;
- document.getElementById('pay-full-price').textContent = `Ksh ${pricing.totalPrice.toLocaleString()}`;
- document.getElementById('pay-deposit-price').textContent = `Ksh ${pricing.deposit.toLocaleString()}`;
- document.getElementById('pay-balance-price').textContent = `Ksh ${pricing.balance.toLocaleString()}`;
- const refBadge = document.getElementById('pay-ref-badge');
- if (refBadge) refBadge.textContent = this.currentBooking.reference;
-
- // Populate Paystack manual transfer details
- const paystackAccEl = document.getElementById('paystack-acc-num');
- const paystackBankEl = document.getElementById('paystack-bank-name');
- const paystackAccNumEl = document.getElementById('paystack-bank-acc');
-
- const bankName = this.getEnv('PAYSTACK_BANK_NAME', 'GTBank');
- const accName = this.getEnv('PAYSTACK_ACC_NAME', 'AURA NAILS HUB');
- const accNum = this.getEnv('PAYSTACK_ACC_NUMBER', '0123456789');
-
- if (paystackAccEl) paystackAccEl.textContent = accName;
- if (paystackBankEl) paystackBankEl.textContent = bankName;
- if (paystackAccNumEl) paystackAccNumEl.textContent = accNum;
-
- // Reset views
- document.getElementById('payment-form-step').style.display = 'block';
- document.getElementById('payment-processing-step').style.display = 'none';
- document.getElementById('payment-receipt-step').style.display = 'none';
-
- modal.classList.add('active');
- }
-
- // ─── Trigger Paystack Popup Checkout ──────────────────────────────────────
- async triggerPaystackPopup(emailOrPhone, clientName, dateTime, location) {
- if (!this.currentBooking) return;
-
- this.currentBooking.clientName = clientName;
- this.currentBooking.clientEmail = emailOrPhone;
- this.currentBooking.appointmentDate = dateTime;
- this.currentBooking.location = location;
-
- // Show processing screen while env loads and popup opens
- document.getElementById('payment-form-step').style.display = 'none';
- document.getElementById('payment-processing-step').style.display = 'flex';
-
- // CRITICAL: Await env ready before reading the key (fixes race condition)
- if (window.envLoader && window.envLoader.ready) {
- await window.envLoader.ready;
- }
-
- const publicKey = this.getEnv('PAYSTACK_PUBLIC_KEY', '');
- const amountKobo = this.currentBooking.depositAmount * 100; // Paystack uses kobo
-
- // Sanitize email — Paystack requires valid email format
- // If user entered a phone number, convert it to a derived email
- let email = emailOrPhone;
- const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
- if (!emailRegex.test(email)) {
- // Strip non-digits and build a fallback email
- const digits = email.replace(/\D/g, '');
- email = `client_${digits || Date.now()}@auranailshub.app`;
- console.log('ℹ️ Phone entered instead of email — using derived email:', email);
- }
-
- console.log(` Paystack key loaded: ${publicKey ? publicKey.slice(0, 10) + '...' : 'MISSING'}`);
-
- if (!publicKey || publicKey === 'pk_test_your_paystack_public_key_here') {
- console.warn('️ Paystack public key not set.');
- document.getElementById('payment-processing-step').style.display = 'none';
- document.getElementById('payment-form-step').style.display = 'block';
- 
- const errMsg = 'Payment gateway is currently unavailable (Missing API Key). Please try again later or contact support.';
- if (window.showToast) {
- window.showToast(errMsg);
- } else {
- alert(errMsg);
- }
- return;
- }
-
- // Load Paystack inline script if not already loaded
- if (!window.PaystackPop) {
- await this._loadPaystackScript();
- }
-
- const handler = window.PaystackPop.setup({
- key: publicKey,
- email: email,
- amount: amountKobo,
- currency: 'KES',
- ref: this.currentBooking.reference,
- metadata: {
- custom_fields: [
- { display_name: 'Client Name', variable_name: 'client_name', value: clientName },
- { display_name: 'Nail Set', variable_name: 'nail_set', value: this.currentBooking.setTitle },
- { display_name: 'Appointment', variable_name: 'appointment', value: dateTime },
- { display_name: 'Location', variable_name: 'location', value: location }
- ]
- },
- onClose: () => {
- // User closed popup without paying — go back to form
- document.getElementById('payment-processing-step').style.display = 'none';
- document.getElementById('payment-form-step').style.display = 'block';
- if (window.showToast) {
- window.showToast('Payment cancelled. You can try again anytime.');
- }
- },
- callback: (response) => {
- // Payment successful
- console.log(' Paystack payment success:', response);
- this.completePayment(response.reference || response.trxref);
- }
- });
-
- handler.openIframe();
- }
-
- // ─── Lazy load Paystack JS ────────────────────────────────────────────────
- _loadPaystackScript() {
- return new Promise((resolve, reject) => {
- if (document.getElementById('paystack-js')) { resolve(); return; }
- const s = document.createElement('script');
- s.id = 'paystack-js';
- s.src = 'https://js.paystack.co/v1/inline.js';
- s.onload = resolve;
- s.onerror = reject;
- document.head.appendChild(s);
- });
- }
-
- // ─── Complete / Confirm Payment ───────────────────────────────────────────
- async completePayment(transactionRef = '') {
- clearInterval(this.activeTimer);
- if (!this.currentBooking) return;
-
- const finalRef = transactionRef.trim() || `PS${Date.now().toString().slice(-7)}`;
- this.currentBooking.transactionCode = finalRef;
- this.currentBooking.status = 'deposit_paid';
- this.currentBooking.paidAt = new Date().toISOString();
-
- // Save booking locally & to Firestore
- await this.saveBooking(this.currentBooking);
-
- // Show Receipt Step
- document.getElementById('payment-form-step').style.display = 'none';
- document.getElementById('payment-processing-step').style.display = 'none';
- document.getElementById('payment-receipt-step').style.display = 'block';
-
- document.getElementById('receipt-ref').textContent = this.currentBooking.reference;
- document.getElementById('receipt-tx-code').textContent = finalRef;
- document.getElementById('receipt-deposit-paid').textContent = `Ksh ${this.currentBooking.depositAmount.toLocaleString()}`;
- document.getElementById('receipt-balance-due').textContent = `Ksh ${this.currentBooking.balanceAmount.toLocaleString()}`;
- document.getElementById('receipt-client-name').textContent = this.currentBooking.clientName || 'Valued Client';
- document.getElementById('receipt-date-time').textContent = this.currentBooking.appointmentDate || 'Confirmed';
- document.getElementById('receipt-location').textContent = this.currentBooking.location || 'Embu House Call';
-
- // Prepare WhatsApp Verification Link
- const waMsg = encodeURIComponent(
- ` *AURA NAILS HUB — BOOKING CONFIRMATION & 30% DEPOSIT PAID*\n\n` +
- `• *Booking Ref:* ${this.currentBooking.reference}\n` +
- `• *Client:* ${this.currentBooking.clientName}\n` +
- `• *Nail Set:* ${this.currentBooking.setTitle} (${this.currentBooking.setCategory})\n` +
- `• *Appointment:* ${this.currentBooking.appointmentDate}\n` +
- `• *Location:* ${this.currentBooking.location}\n\n` +
- ` *Financials:*\n` +
- `• *Total Price:* Ksh ${this.currentBooking.totalPrice.toLocaleString()}\n` +
- `• *30% Deposit Paid:* Ksh ${this.currentBooking.depositAmount.toLocaleString()} \n` +
- `• *Balance Due:* Ksh ${this.currentBooking.balanceAmount.toLocaleString()}\n` +
- `• *Paystack Ref:* ${finalRef}\n\n` +
- `Please confirm my slot in Embu. Thank you!`
- );
-
- const phone = this.getEnv('PHONE_NUMBER', '254741959888');
- const waBtn = document.getElementById('receipt-wa-confirm-btn');
- if (waBtn) {
- waBtn.href = `https://wa.me/${phone}?text=${waMsg}`;
- }
-
- if (window.showToast) {
- window.showToast(' 30% Deposit confirmed! Booking secured.');
- }
-
- // Fire browser push notification + Telegram bot alert
- this._sendSuccessNotification();
- // Await so errors are not silently swallowed
- await this._sendTelegramNotification();
- }
-
- // ─── Complete Manual Transfer ─────────────────────────────────────────────
- async completeManualTransfer(txCode, clientName, phone, dateTime, location) {
- if (!txCode) {
- if (window.showToast) window.showToast('Please enter your Paystack / Bank transaction reference.');
- return;
- }
- this.currentBooking.clientName = clientName;
- this.currentBooking.clientPhone = phone;
- this.currentBooking.appointmentDate = dateTime;
- this.currentBooking.location = location;
- await this.completePayment(txCode);
- }
-
- // ─── Browser Push Notification ────────────────────────────────────────────
- async _sendSuccessNotification() {
- const title = ' Aura Nails Hub — Payment Received!';
- const body = `Deposit of Ksh ${this.currentBooking?.depositAmount?.toLocaleString() ?? ''} confirmed. Ref: ${this.currentBooking?.reference ?? ''}. Denis will reach out soon! `;
-
- // If Notification API is unsupported, silently skip
- if (!('Notification' in window)) return;
-
- if (Notification.permission === 'granted') {
- this._dispatchNotification(title, body);
- } else if (Notification.permission !== 'denied') {
- const perm = await Notification.requestPermission();
- if (perm === 'granted') {
- this._dispatchNotification(title, body);
- }
- }
- }
-
- _dispatchNotification(title, body) {
- try {
- new Notification(title, {
- body,
- icon: 'nails3.png.png',
- badge: 'nails3.png.png',
- tag: `aura-payment-${Date.now()}`,
- requireInteraction: false
- });
- } catch (e) {
- console.warn('Notification dispatch failed:', e);
- }
- }
-
- // ─── Telegram Bot Notification ────────────────────────────────────────────
- async _sendTelegramNotification() {
-  // Wait for env vars to be fully loaded before reading keys
-  if (window.envLoader && window.envLoader.ready) {
-   await window.envLoader.ready;
-  }
-
-  const botToken = this.getEnv('TELEGRAM_BOT_TOKEN', '');
-  const chatId   = this.getEnv('TELEGRAM_CHAT_ID', '');
-
-  if (!botToken || !chatId || botToken === 'your_bot_token_here') {
-   console.info('Telegram bot not configured — skipping notification.');
+  const percentage = Number(window.envLoader.getPublished('DEPOSIT_PERCENTAGE'));
+  const total = Number(set.price);
+  const deposit = Math.ceil(total * (percentage / 100));
+  if (percentage <= 0 || percentage > 100 || deposit < 3 || !Number.isSafeInteger(deposit * 100)) {
+   window.showToast?.('Contact the studio for a payment quote.');
    return;
   }
 
-  const b = this.currentBooking;
-  const paidAtStr = b.paidAt
-   ? new Date(b.paidAt).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' })
-   : new Date().toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' });
+  this.currentBooking = {
+   reference: 'aura-' + crypto.randomUUID(),
+   title: set.title || 'Custom nail set',
+   category: set.category || 'Nail art',
+   deposit,
+   balance: total - deposit
+  };
+  document.getElementById('booking-payment-form').reset();
+  document.getElementById('pay-set-title').textContent = this.currentBooking.title;
+  document.getElementById('pay-set-category').textContent = this.currentBooking.category;
+  document.getElementById('pay-full-price').textContent = this.money(total);
+  document.getElementById('pay-deposit-price').textContent = this.money(deposit);
+  document.getElementById('pay-balance-price').textContent = this.money(total - deposit);
+  document.getElementById('paystack-bank-name').textContent = window.envLoader.getPublished('PAYSTACK_BANK_NAME');
+  document.getElementById('paystack-acc-num').textContent = window.envLoader.getPublished('PAYSTACK_ACC_NAME');
+  document.getElementById('paystack-bank-acc').textContent = window.envLoader.getPublished('PAYSTACK_ACC_NUMBER');
+  this.showStep('form');
+  modal.classList.add('active');
+ }
 
-  // Safe field helpers — undefined/null breaks Telegram message parsing
-  const safe = (val) => (val !== undefined && val !== null && val !== '') ? String(val) : 'N/A';
-  const safeMoney = (val) => (val !== undefined && val !== null) ? Number(val).toLocaleString() : '0';
+ money(amount) {
+  return 'Ksh ' + amount.toLocaleString('en-KE');
+ }
 
-  // Use HTML parse_mode — immune to special chars in client/service names
-  // Old Markdown v1 breaks on underscores, asterisks, backticks in free-text fields
-  const text =
-   `<b>🔔 AURA NAILS HUB — DEPOSIT RECEIVED</b>\n\n` +
-   `<b>Booking Ref:</b> <code>${safe(b.reference)}</code>\n` +
-   `<b>Client:</b> ${safe(b.clientName)}\n` +
-   `<b>Contact:</b> ${safe(b.clientPhone || b.clientEmail)}\n` +
-   `<b>Service:</b> ${safe(b.setTitle)} (${safe(b.setCategory)})\n` +
-   `<b>Appointment:</b> ${safe(b.appointmentDate)}\n` +
-   `<b>Location:</b> ${safe(b.location)}\n\n` +
-   `<b>💰 Financials:</b>\n` +
-   `Total Price: Ksh ${safeMoney(b.totalPrice)}\n` +
-   `Deposit Paid (30%): Ksh ${safeMoney(b.depositAmount)}\n` +
-   `Balance Due: Ksh ${safeMoney(b.balanceAmount)}\n\n` +
-   `<b>Paystack Ref:</b> <code>${safe(b.transactionCode)}</code>\n` +
-   `<b>Paid At:</b> ${paidAtStr}`;
+ showStep(step) {
+  document.getElementById('payment-form-step').style.display = step === 'form' ? 'block' : 'none';
+  document.getElementById('payment-processing-step').style.display = step === 'processing' ? 'flex' : 'none';
+  document.getElementById('payment-receipt-step').style.display = step === 'reference' ? 'block' : 'none';
+ }
 
+ async triggerPaystackPopup(email, clientName, dateTime, location) {
+  const booking = this.currentBooking;
+  if (!booking || this.checkoutPending) return;
+  const key = window.envLoader.getPublished('PAYSTACK_PUBLIC_KEY');
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  const expectedKey = local ? /^pk_test_[a-z0-9]+$/i : /^pk_live_[a-z0-9]+$/i;
+  if (!expectedKey.test(key)) {
+   window.showToast?.('Payment is unavailable. Contact the studio to book.');
+   return;
+  }
+
+  const reference = 'aura-' + crypto.randomUUID();
+  this.checkoutPending = reference;
+  this.showStep('processing');
+  const finish = () => {
+   if (this.checkoutPending !== reference) return;
+   this.checkoutPending = null;
+   this.showReference(reference, 'Paystack', clientName, dateTime, location);
+  };
   try {
-   const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
-   const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' })
-   });
-   const data = await res.json();
-   if (data.ok) {
-    console.log('✅ Telegram notification sent successfully!');
-   } else {
-    // Log full API response so we can debug if it fails again
-    console.warn('❌ Telegram send failed:', data.description, '| Response:', JSON.stringify(data));
-   }
-  } catch (err) {
-   console.warn('❌ Telegram notification network error:', err);
+   await this.loadPaystack();
+   window.PaystackPop.setup({
+    key,
+    email,
+    amount: booking.deposit * 100,
+    currency: 'KES',
+    ref: reference,
+    metadata: { custom_fields: [{ display_name: 'Nail look', variable_name: 'nail_look', value: booking.title }] },
+    onClose: () => {
+     if (this.checkoutPending !== reference) return;
+     this.checkoutPending = null;
+     this.showStep('form');
+    },
+    callback: finish
+   }).openIframe();
+  } catch {
+   finish();
   }
  }
 
- // ─── Save Booking ─────────────────────────────────────────────────────────
- async saveBooking(booking) {
- // Save to LocalStorage
- try {
- const raw = localStorage.getItem(this.storageKey);
- const list = raw ? JSON.parse(raw) : [];
- list.unshift(booking);
- localStorage.setItem(this.storageKey, JSON.stringify(list));
- } catch (e) {
- console.error('Local booking save failed', e);
+ loadPaystack() {
+  if (window.PaystackPop?.setup) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+   const script = document.createElement('script');
+   script.src = 'https://js.paystack.co/v1/inline.js';
+   const fail = () => {
+    clearTimeout(timeout);
+    script.remove();
+    reject(new Error('Paystack did not load'));
+   };
+   const timeout = setTimeout(fail, 10000);
+   script.onload = () => {
+    if (!window.PaystackPop?.setup) return fail();
+    clearTimeout(timeout);
+    resolve();
+   };
+   script.onerror = fail;
+   document.head.appendChild(script);
+  });
  }
 
- // Save to Firebase Firestore if connected
- if (window.firebaseManager && window.firebaseManager.isInitialized && window.firebaseManager.db && window.firebaseFirestore) {
- try {
- const { collection, doc, setDoc } = window.firebaseFirestore;
- await setDoc(doc(window.firebaseManager.db, 'bookings', booking.reference), booking);
- console.log('Booking synced to Firestore:', booking.reference);
- } catch (err) {
- console.warn('Firestore booking sync failed:', err);
- }
- }
+ completeManualTransfer(reference, clientName, dateTime, location) {
+  if (!this.currentBooking || this.checkoutPending) return;
+  if (!/^[a-z0-9. =-]{3,100}$/i.test(reference)) {
+   window.showToast?.('Enter the reference from your bank transfer.');
+   return;
+  }
+  this.showReference(reference, 'Bank transfer', clientName, dateTime, location);
  }
 
- copyText(text, label = 'Copied') {
- navigator.clipboard.writeText(text);
- if (window.showToast) {
- window.showToast(` ${label} copied to clipboard!`);
+ showReference(reference, method, clientName, dateTime, location) {
+  const booking = this.currentBooking;
+  document.getElementById('booking-payment-form').reset();
+  document.getElementById('receipt-ref').textContent = booking.reference;
+  document.getElementById('receipt-tx-code').textContent = reference;
+  document.getElementById('receipt-payment-method').textContent = method;
+  document.getElementById('receipt-deposit-quote').textContent = this.money(booking.deposit);
+  document.getElementById('receipt-balance-due').textContent = this.money(booking.balance);
+  document.getElementById('receipt-client-name').textContent = clientName;
+  document.getElementById('receipt-date-time').textContent = dateTime;
+  document.getElementById('receipt-location').textContent = location;
+
+  const phone = window.envLoader.getPublished('PHONE_NUMBER');
+  const url = new URL('https://wa.me/' + phone);
+  url.searchParams.set('text', 'Hi Aura Nails Hub! Please verify my ' + method + ' reference for “' +
+   booking.title + '”. Expected deposit: ' + this.money(booking.deposit) + '. Reference: ' + reference + '.');
+  document.getElementById('receipt-wa-confirm-btn').href = url.href;
+  this.showStep('reference');
  }
+
+ copyText(text, label) {
+  navigator.clipboard.writeText(text);
+  window.showToast?.(label + ' copied to clipboard.');
  }
 }
 
 window.paystackPayment = new PaystackPaymentEngine();
-// Keep legacy alias so any old refs still work
 window.equityPayment = window.paystackPayment;

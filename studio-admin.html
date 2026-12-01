@@ -4,6 +4,7 @@
 <head>
  <meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <meta name="referrer" content="no-referrer">
  <title>Aura Nails Hub | Luxury Nail Artistry & House Calls in Embu</title>
  <meta name="description"
  content="Aura Nails Hub (formerly Denis Looks) - Exclusive mobile and studio nail artistry in Embu. High-end Gel Polish, Gumgel overlays, Tips extensions, and custom 3D Chrome Art.">
@@ -828,8 +829,8 @@
           <input type="text" id="client-name" class="form-input" placeholder="Stacy Wangari" required>
         </div>
         <div>
-          <label class="form-label" for="client-phone">Email</label>
-          <input type="email" id="client-phone" class="form-input" placeholder="your@email.com" required>
+          <label class="form-label" for="client-phone">Receipt email</label>
+          <input type="email" id="client-phone" class="form-input" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" pattern="[^@]+@[^@]+\.[^@]+" title="Enter a full email address, such as name@example.com." required>
         </div>
       </div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
@@ -876,7 +877,7 @@
 
       <button type="submit" id="btn-submit-payment" class="btn-primary"
         style="width: 100%; justify-content: center; margin-top: 8px;">
-        <i class="fa-solid fa-bolt"></i> <span id="pay-submit-label">Pay with Paystack</span>
+        <i class="fa-solid fa-bolt"></i> <span id="pay-submit-label">Continue with payment</span>
       </button>
     </form>
   </div>
@@ -904,14 +905,11 @@
  </div>
  </div>
 
- <!-- STEP 3: Digital Booking Pass & Receipt -->
+ <!-- STEP 3: Payment reference for studio review -->
  <div id="payment-receipt-step" style="display: none;">
  <div class="modal-header" style="text-align: center; margin-bottom: 15px;">
- <div style="font-size: 2.5rem; color: #10b981; margin-bottom: 8px;">
- <i class="fa-solid fa-circle-check"></i>
- </div>
- <h3 class="modal-title">Deposit Paid & Confirmed!</h3>
- <p class="modal-subtitle">Your appointment has been reserved with Denis at Aura Nails Hub.</p>
+ <h3 class="modal-title">Payment pending verification</h3>
+ <p class="modal-subtitle">Send your reference to the studio so they can verify your deposit and confirm an appointment.</p>
  </div>
 
  <div class="booking-pass-card">
@@ -919,13 +917,10 @@
  <div>
  <div
  style="font-size: 0.72rem; color: var(--gold-light); text-transform: uppercase; letter-spacing: 2px;">
- Official Booking Pass</div>
+ Booking request</div>
  <div class="pass-ref-tag" id="receipt-ref">#AURA-REF</div>
  </div>
- <span class="equity-brand-badge"
- style="background: rgba(16, 185, 129, 0.15); border-color: #10b981; color: #10b981;">
- <i class="fa-solid fa-shield-halved"></i> Paystack Verified
- </span>
+ <span class="equity-brand-badge" id="receipt-payment-method"></span>
  </div>
 
  <div class="pass-details-grid">
@@ -934,7 +929,7 @@
  <span class="pass-row-val" id="receipt-client-name">Stacy Wangari</span>
  </div>
  <div class="pass-row">
- <span class="pass-row-label">Paystack Reference</span>
+ <span class="pass-row-label">Payment reference</span>
  <span class="pass-row-val" id="receipt-tx-code"
  style="font-family: monospace;">PSK893K217</span>
  </div>
@@ -950,8 +945,8 @@
 
  <div class="pass-financial-summary">
  <div>
- <div style="font-size: 0.75rem; color: var(--text-muted);">30% Deposit Paid</div>
- <div style="font-size: 1.3rem; font-weight: 800; color: #10b981;" id="receipt-deposit-paid">
+ <div style="font-size: 0.75rem; color: var(--text-muted);">Expected deposit</div>
+ <div style="font-size: 1.3rem; font-weight: 800;" id="receipt-deposit-quote">
  Ksh 600</div>
  </div>
  <div style="text-align: right;">
@@ -961,9 +956,9 @@
  </div>
  </div>
 
- <a href="#" id="receipt-wa-confirm-btn" target="_blank" class="btn-primary"
+ <a href="#" id="receipt-wa-confirm-btn" target="_blank" rel="noopener noreferrer" class="btn-primary"
  style="width: 100%; justify-content: center;">
- <i class="fa-brands fa-whatsapp"></i> Send Booking Pass to Denis
+ <i class="fa-brands fa-whatsapp"></i> Send reference for verification
  </a>
  </div>
  </div>
@@ -1017,11 +1012,11 @@
  <div class="toast-container"></div>
 
  <!-- Scripts -->
- <script src="env-config.js"></script>
+ <script src="env-config.js?v=20261201c"></script>
  <script src="firebase-service.js"></script>
- <script src="paystack-payment.js"></script>
+ <script src="paystack-payment.js?v=20261201c"></script>
  <script src="effects.js"></script>
- <script src="app.js"></script>
+ <script src="app.js?v=20261201c"></script>
  <script src="premium.js"></script>
 </body>
 

@@ -189,7 +189,6 @@
     }
     workMediaTitle = title;
     workMediaCover = source?.src || '';
-    workDialog.toggleAttribute('data-work-media', Boolean(Array.isArray(set?.media) && set.media.length));
     const heading = workDialog.querySelector('.v2-lightbox-copy h2');
     const paragraph = workDialog.querySelector('.v2-lightbox-copy p');
     const action = workDialog.querySelector('.v2-lightbox-copy .button');
@@ -257,7 +256,6 @@
       onSaved({ items, item }) {
         if (!workDialog.open || workSetId !== setId) return;
         workMedia = visibleWorkMedia(items);
-        workDialog.setAttribute('data-work-media', '');
         showWorkMedia(workMedia.findIndex(entry => entry.id === item.id));
       }
     } }));

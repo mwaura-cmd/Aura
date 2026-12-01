@@ -12,7 +12,7 @@
   const referenceLabel = document.getElementById('work-booking-reference');
   const sendReference = document.getElementById('work-booking-send-reference');
   const title = document.getElementById('work-booking-title');
-  const receipts = new Map();
+  const references = new Map();
   let paystackReady;
   let booking;
   let activePayment;
@@ -68,7 +68,7 @@
       const env = window.envLoader;
       await env.ready;
       const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-      const key = env.paystackPublicKey;
+      const key = env.getPublished('PAYSTACK_PUBLIC_KEY');
       const expectedKey = isLocal ? /^pk_test_[a-z0-9]+$/i : /^pk_live_[a-z0-9]+$/i;
       if (!expectedKey.test(key)) throw new Error('Paystack key unavailable');
       const Checkout = await loadPaystack();
@@ -88,12 +88,14 @@
     return url.href;
   }
 
-  function showReceipt(payment) {
-    title.textContent = 'Confirm your appointment';
+  function showReference(payment) {
+    title.textContent = 'Payment pending verification';
     look.textContent = payment.look;
+    form.reset();
     form.hidden = true;
     receipt.hidden = false;
     referenceLabel.textContent = payment.reference;
+    document.getElementById('work-booking-reference-status').textContent = payment.message;
     sendReference.href = payment.url;
     dialog.showModal();
     sendReference.focus();
@@ -108,8 +110,8 @@
     if (!set) return;
 
     document.getElementById('work-lightbox').close();
-    const previous = receipts.get(set.id);
-    if (previous) return showReceipt(previous);
+    const previous = references.get(set.id);
+    if (previous) return showReference(previous);
     booking = { id: set.id };
     form.reset();
     form.hidden = false;
@@ -146,17 +148,24 @@
     submit.disabled = true;
     dialog.close();
 
-    function retry(message, checkReference = false) {
+    function retry(message) {
       if (activePayment !== reference) return;
       activePayment = null;
-      if (checkReference) {
-        contact.href = referenceLink(set, `Hi Aura Nails Hub! Could you check whether my ${money(current.deposit)} deposit for “${set.title}” went through? My Paystack reference is ${reference}.`);
-        contact.textContent = 'Check payment on WhatsApp';
-      }
       submit.disabled = false;
       dialog.showModal();
       setStatus(message);
     }
+
+    function handOffForVerification(message) {
+      if (activePayment !== reference) return;
+      activePayment = null;
+      const request = `Hi Aura Nails Hub! Please verify this Paystack reference for “${set.title}”. Expected deposit: ${money(current.deposit)}. Reference: ${reference}.`;
+      const payment = { reference, look: set.title, message, url: referenceLink(set, request) };
+      references.set(set.id, payment);
+      showReference(payment);
+    }
+
+    const checkBeforeRetrying = 'Checkout could not confirm the result. If you were charged, ask the studio to check this reference before paying again.';
 
     try {
       new current.Checkout().newTransaction({
@@ -170,19 +179,16 @@
           { display_name: 'Look ID', variable_name: 'look_id', value: set.id }
         ] },
         onCancel: () => retry('Checkout was closed. You can reopen it when ready.'),
-        onError: () => retry('Checkout was interrupted. If you were charged, ask the studio to check your reference before paying again.', true),
+        onError: () => handOffForVerification(checkBeforeRetrying),
         onSuccess: transaction => {
-          if (activePayment !== reference) return;
-          activePayment = null;
-          const paidReference = transaction?.reference || transaction?.trxref || reference;
-          const message = `Hi Aura Nails Hub! I paid the ${money(current.deposit)} deposit for “${set.title}”. My Paystack reference is ${paidReference}. Please check the payment and confirm an appointment time.`;
-          const payment = { reference: paidReference, look: set.title, url: referenceLink(set, message) };
-          receipts.set(set.id, payment);
-          showReceipt(payment);
+          const returnedReference = transaction?.reference || transaction?.trxref;
+          handOffForVerification(returnedReference === reference
+            ? 'Send this reference to the studio so they can verify your deposit and confirm an appointment.'
+            : checkBeforeRetrying);
         }
       });
     } catch {
-      retry('Paystack could not open. Try again or contact the studio on WhatsApp.');
+      handOffForVerification(checkBeforeRetrying);
     }
   });
 })();
